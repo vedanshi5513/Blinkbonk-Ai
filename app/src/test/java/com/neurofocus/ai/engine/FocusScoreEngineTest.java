@@ -39,11 +39,14 @@ public class FocusScoreEngineTest {
         engine.setMode(FocusScoreEngine.FocusMode.STUDY);
         long base = 1_500_000L;
 
-        engine.evaluate(metrics(0f, 0f, 1, 0.35f, 0.60f, 0, 5f, 1), base);
-        FocusScoreEngine.Decision d = engine.evaluate(
-                metrics(0f, 0f, 1, 0.35f, 0.60f, 0, 5f, 1),
-                base + 22_000L
-        );
+        FocusScoreEngine.Decision d = null;
+        for (int s = 0; s <= 30; s++) {
+            d = engine.evaluate(
+                    metrics(0f, 0f, 1, 0.35f, 0.60f, 0, 5f, 1),
+                    base + s * 1000L
+            );
+        }
+        assertNotNull(d);
         assertEquals(FocusScoreEngine.CognitiveLoadLevel.HIGH, d.cognitiveLoad);
         assertEquals(FocusScoreEngine.VoicePrompt.BROW_LOAD_20S, d.voicePrompt);
         assertEquals("This topic looks tough! Take a small break", d.statusText);

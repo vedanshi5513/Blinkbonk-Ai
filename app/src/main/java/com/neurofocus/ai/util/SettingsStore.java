@@ -1,0 +1,139 @@
+package com.neurofocus.ai.util;
+
+import android.content.Context;
+
+import androidx.datastore.preferences.core.MutablePreferences;
+import androidx.datastore.preferences.core.Preferences;
+import androidx.datastore.preferences.core.PreferencesKeys;
+import androidx.datastore.preferences.rxjava3.RxPreferenceDataStoreBuilder;
+import androidx.datastore.rxjava3.RxDataStore;
+
+import io.reactivex.rxjava3.core.Single;
+
+/**
+ * DataStore Preferences wrapper for Java using RxJava3 bridge.
+ * Persists onboarding completion, sensitivity, calibration state, and adaptive planner progress.
+ */
+public final class SettingsStore {
+
+    private static final Preferences.Key<Boolean> KEY_ONBOARDING_DONE = PreferencesKeys.booleanKey("onboarding_done");
+    private static final Preferences.Key<Boolean> KEY_CALIBRATED = PreferencesKeys.booleanKey("calibrated");
+    private static final Preferences.Key<Float> KEY_SENSITIVITY = PreferencesKeys.floatKey("alert_sensitivity");
+
+    // Adaptive planner persistence across process death
+    private static final Preferences.Key<String> KEY_ACTIVE_SUBJECT = PreferencesKeys.stringKey("active_subject");
+    private static final Preferences.Key<Integer> KEY_TARGET_MIN = PreferencesKeys.intKey("active_target_min");
+    private static final Preferences.Key<Integer> KEY_COMPLETED_MIN = PreferencesKeys.intKey("active_completed_min");
+    private static final Preferences.Key<Integer> KEY_BLOCK_MIN = PreferencesKeys.intKey("active_block_min");
+    private static final Preferences.Key<Integer> KEY_BREAK_MIN = PreferencesKeys.intKey("active_break_min");
+
+    private static volatile SettingsStore INSTANCE;
+    private final RxDataStore<Preferences> dataStore;
+
+    private SettingsStore(Context context) {
+        dataStore = new RxPreferenceDataStoreBuilder(context.getApplicationContext(), "neurofocus_prefs").build();
+    }
+
+    public static SettingsStore getInstance(Context context) {
+        if (INSTANCE == null) {
+            synchronized (SettingsStore.class) {
+                if (INSTANCE == null) {
+                    INSTANCE = new SettingsStore(context);
+                }
+            }
+        }
+        return INSTANCE;
+    }
+
+    public boolean isOnboardingDone() {
+        Boolean val = dataStore.data().firstOrError().map(p -> p.get(KEY_ONBOARDING_DONE)).onErrorReturnItem(false).blockingGet();
+        return Boolean.TRUE.equals(val);
+    }
+
+    public void setOnboardingDone(boolean done) {
+        updateBoolean(KEY_ONBOARDING_DONE, done);
+    }
+
+    public boolean isCalibrated() {
+        Boolean val = dataStore.data().firstOrError().map(p -> p.get(KEY_CALIBRATED)).onErrorReturnItem(false).blockingGet();
+        return Boolean.TRUE.equals(val);
+    }
+
+    public void setCalibrated(boolean calibrated) {
+        updateBoolean(KEY_CALIBRATED, calibrated);
+    }
+
+    public float getAlertSensitivity() {
+        Float val = dataStore.data().firstOrError().map(p -> p.get(KEY_SENSITIVITY)).onErrorReturnItem(1.0f).blockingGet();
+        return val != null ? val : 1.0f;
+    }
+
+    public void setAlertSensitivity(float sensitivity) {
+        dataStore.updateDataAsync(prefs -> {
+            MutablePreferences mutable = prefs.toMutablePreferences();
+            mutable.set(KEY_SENSITIVITY, sensitivity);
+            return Single.just(mutable);
+        }).ignoreElement().onErrorComplete().blockingAwait();
+    }
+
+    public void savePlannerState(String subject, int targetMin, int completedMin, int blockMin, int breakMin) {
+        dataStore.updateDataAsync(prefs -> {
+            MutablePreferences mutable = prefs.toMutablePreferences();
+            mutable.set(KEY_ACTIVE_SUBJECT, subject != null ? subject : "Study");
+            mutable.set(KEY_TARGET_MIN, targetMin);
+            mutable.set(KEY_COMPLETED_MIN, completedMin);
+            mutable.set(KEY_BLOCK_MIN, blockMin);
+            mutable.set(KEY_BREAK_MIN, breakMin);
+            return Single.just(mutable);
+        }).ignoreElement().onErrorComplete().blockingAwait();
+    }
+
+    public PlannerSnapshot loadPlannerState() {
+        return dataStore.data().firstOrError().map(p -> {
+            String subject = p.get(KEY_ACTIVE_SUBJECT);
+            Integer target = p.get(KEY_TARGET_MIN);
+            Integer completed = p.get(KEY_COMPLETED_MIN);
+            Integer block = p.get(KEY_BLOCK_MIN);
+            Integer brk = p.get(KEY_BREAK_MIN);
+            return new PlannerSnapshot(
+                    subject != null ? subject : "Physics",
+                    target != null ? target : 50,
+                    completed != null ? completed : 0,
+                    block != null ? block : 25,
+                    brk != null ? brk : 5
+            );
+        }).onErrorReturnItem(new PlannerSnapshot("Physics", 50, 0, 25, 5)).blockingGet();
+    }
+
+    public void clearAllPreferences() {
+        dataStore.updateDataAsync(prefs -> {
+            MutablePreferences mutable = prefs.toMutablePreferences();
+            mutable.clear();
+            return Single.just(mutable);
+        }).ignoreElement().onErrorComplete().blockingAwait();
+    }
+
+    private void updateBoolean(Preferences.Key<Boolean> key, boolean value) {
+        dataStore.updateDataAsync(prefs -> {
+            MutablePreferences mutable = prefs.toMutablePreferences();
+            mutable.set(key, value);
+            return Single.just(mutable);
+        }).ignoreElement().onErrorComplete().blockingAwait();
+    }
+
+    public static final class PlannerSnapshot {
+        public final String subject;
+        public final int targetMinutes;
+        public final int completedMinutes;
+        public final int blockMinutes;
+        public final int breakMinutes;
+
+        public PlannerSnapshot(String subject, int targetMinutes, int completedMinutes, int blockMinutes, int breakMinutes) {
+            this.subject = subject;
+            this.targetMinutes = targetMinutes;
+            this.completedMinutes = completedMinutes;
+            this.blockMinutes = blockMinutes;
+            this.breakMinutes = breakMinutes;
+        }
+    }
+}

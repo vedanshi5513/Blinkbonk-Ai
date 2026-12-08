@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">NeuroFocus AI</string>
+    <string name="privacy_badge_title">100% Offline — On-Device Privacy</string>
+    <string name="privacy_badge_body">Aapka camera video kabhi disk par save ya server par upload nahi hota. Sirf numeric focus metrics local storage me rehte hain.</string>
+    <string name="notification_channel_session">NeuroFocus Live Session</string>
+    <string name="notification_channel_alerts">Focus &amp; Fatigue Alerts</string>
+</resources>

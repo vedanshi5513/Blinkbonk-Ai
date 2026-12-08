@@ -1,0 +1,12 @@
+<resources>
+    <color name="nf_bg">#F8FAFC</color>
+    <color name="nf_surface">#FFFFFF</color>
+    <color name="nf_surface_alt">#F1F5F9</color>
+    <color name="nf_border">#E2E8F0</color>
+    <color name="nf_text_primary">#0F172A</color>
+    <color name="nf_text_secondary">#475569</color>
+    <color name="nf_accent">#2563EB</color>
+    <color name="nf_green">#16A34A</color>
+    <color name="nf_amber">#D97706</color>
+    <color name="nf_red">#DC2626</color>
+</resources>

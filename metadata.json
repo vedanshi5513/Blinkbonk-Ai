@@ -1,0 +1,6 @@
+{
+  "name": "NeuroFocus AI",
+  "description": "100% offline on-device cognitive fatigue and focus tracker Android project (Java 17 + C++17 NDK + CameraX + MediaPipe) with interactive simulator and code studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

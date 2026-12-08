@@ -1,139 +1,116 @@
 package com.neurofocus.ai.ml;
 
 import android.content.Context;
-import android.content.res.AssetFileDescriptor;
 import android.os.SystemClock;
 
-import com.google.mediapipe.framework.image.MPImage;
-import com.google.mediapipe.tasks.components.containers.Category;
-import com.google.mediapipe.tasks.components.containers.NormalizedLandmark;
-import com.google.mediapipe.tasks.core.BaseOptions;
-import com.google.mediapipe.tasks.vision.core.RunningMode;
-import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker;
-import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult;
+import androidx.annotation.NonNull;
 
-import java.io.IOException;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.face.Face;
+import com.google.mlkit.vision.face.FaceDetection;
+import com.google.mlkit.vision.face.FaceDetector;
+import com.google.mlkit.vision.face.FaceDetectorOptions;
+
 import java.util.List;
 
 /**
- * Wraps MediaPipe Face Landmarker in LIVE_STREAM mode using the bundled local asset
- * `face_landmarker.task` (numFaces = 4, blendshapes = true, minFaceDetectionConfidence = 0.5).
- * Never downloads models over network.
+ * Bundled Google ML Kit Face Detection helper (zero external .task asset required).
+ * Detects face count, eye-open probabilities for blink detection, and head Euler angles
+ * completely on-device in RAM.
  */
 public final class FaceLandmarkerHelper {
 
-    public static final String MODEL_ASSET_PATH = "face_landmarker.task";
-    public static final int LANDMARKS_PER_FACE = 478;
-    public static final int BLENDSHAPE_COUNT = 52;
-
     public interface Listener {
-        void onLandmarksReady(float[] packedLandmarks, float[] blendshapes, long timestampMs);
+        void onFaceMetricsReady(int faceCount,
+                                float eyeOpenProbability,
+                                float headYawDeg,
+                                float headPitchDeg,
+                                long timestampMs);
         void onError(String message);
     }
 
-    private FaceLandmarker faceLandmarker;
+    public interface CompletionCallback {
+        void onComplete();
+    }
+
+    private FaceDetector faceDetector;
     private final Listener listener;
 
     public FaceLandmarkerHelper(Context context, Listener listener) {
         this.listener = listener;
-        setupLandmarker(context.getApplicationContext());
+        setupDetector();
     }
 
+    /**
+     * ML Kit bundles its face model inside the APK/Play Services module; no .task file needed.
+     */
     public static boolean isModelAssetPresent(Context context) {
-        try (AssetFileDescriptor afd = context.getAssets().openFd(MODEL_ASSET_PATH)) {
-            return afd.getLength() > 0;
-        } catch (IOException e) {
-            return false;
-        }
+        return true;
     }
 
-    private void setupLandmarker(Context context) {
-        if (!isModelAssetPresent(context)) {
-            listener.onError("MediaPipe model missing: app/src/main/assets/" + MODEL_ASSET_PATH + " not found.");
-            return;
-        }
+    private void setupDetector() {
         try {
-            BaseOptions baseOptions = BaseOptions.builder()
-                    .setModelAssetPath(MODEL_ASSET_PATH)
+            FaceDetectorOptions options = new FaceDetectorOptions.Builder()
+                    .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+                    .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
+                    .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_NONE)
+                    .enableTracking()
                     .build();
-
-            FaceLandmarker.FaceLandmarkerOptions options =
-                    FaceLandmarker.FaceLandmarkerOptions.builder()
-                            .setBaseOptions(baseOptions)
-                            .setRunningMode(RunningMode.LIVE_STREAM)
-                            .setNumFaces(4)
-                            .setMinFaceDetectionConfidence(0.5f)
-                            .setMinFacePresenceConfidence(0.5f)
-                            .setMinTrackingConfidence(0.5f)
-                            .setOutputFaceBlendshapes(true)
-                            .setResultListener(this::handleResult)
-                            .setErrorListener(err -> listener.onError("FaceLandmarker error: " + err.getMessage()))
-                            .build();
-
-            faceLandmarker = FaceLandmarker.createFromOptions(context, options);
+            faceDetector = FaceDetection.getClient(options);
         } catch (Exception e) {
-            listener.onError("Failed to initialize FaceLandmarker: " + e.getMessage());
+            listener.onError("Failed to initialize ML Kit FaceDetector: " + e.getMessage());
         }
     }
 
     public boolean isReady() {
-        return faceLandmarker != null;
+        return faceDetector != null;
     }
 
-    public void detectAsync(MPImage image, long frameTimestampMs) {
-        if (faceLandmarker == null || image == null) {
+    public void processImage(@NonNull InputImage image,
+                             long frameTimestampMs,
+                             @NonNull CompletionCallback onComplete) {
+        if (faceDetector == null) {
+            onComplete.onComplete();
             return;
         }
-        try {
-            faceLandmarker.detectAsync(image, frameTimestampMs);
-        } catch (Exception e) {
-            listener.onError("Inference error: " + e.getMessage());
-        }
+        faceDetector.process(image)
+                .addOnSuccessListener(faces -> handleFaces(faces, frameTimestampMs))
+                .addOnFailureListener(e -> listener.onError("Face detection error: " + e.getMessage()))
+                .addOnCompleteListener(task -> onComplete.onComplete());
     }
 
-    private void handleResult(FaceLandmarkerResult result, MPImage input) {
-        long ts = result != null ? result.timestampMs() : SystemClock.uptimeMillis();
-        if (result == null || result.faceLandmarks() == null || result.faceLandmarks().isEmpty()) {
-            listener.onLandmarksReady(new float[0], new float[0], ts);
+    private void handleFaces(List<Face> faces, long ts) {
+        if (faces == null || faces.isEmpty()) {
+            listener.onFaceMetricsReady(0, -1f, 0f, 0f, ts > 0 ? ts : SystemClock.uptimeMillis());
             return;
         }
 
-        List<List<NormalizedLandmark>> faces = result.faceLandmarks();
-        int faceCount = Math.min(4, faces.size());
-        float[] packed = new float[faceCount * LANDMARKS_PER_FACE * 3];
+        Face primary = faces.get(0);
+        Float leftOpen = primary.getLeftEyeOpenProbability();
+        Float rightOpen = primary.getRightEyeOpenProbability();
 
-        for (int f = 0; f < faceCount; f++) {
-            List<NormalizedLandmark> lmList = faces.get(f);
-            int limit = Math.min(LANDMARKS_PER_FACE, lmList.size());
-            int faceOffset = f * LANDMARKS_PER_FACE * 3;
-            for (int i = 0; i < limit; i++) {
-                NormalizedLandmark lm = lmList.get(i);
-                int base = faceOffset + (i * 3);
-                packed[base] = lm.x();
-                packed[base + 1] = lm.y();
-                packed[base + 2] = lm.z();
-            }
+        float eyeOpen = -1f;
+        if (leftOpen != null && rightOpen != null && leftOpen >= 0f && rightOpen >= 0f) {
+            eyeOpen = 0.5f * (leftOpen + rightOpen);
+        } else if (leftOpen != null && leftOpen >= 0f) {
+            eyeOpen = leftOpen;
+        } else if (rightOpen != null && rightOpen >= 0f) {
+            eyeOpen = rightOpen;
         }
 
-        float[] blendshapes = new float[BLENDSHAPE_COUNT];
-        if (result.faceBlendshapes().isPresent() && !result.faceBlendshapes().get().isEmpty()) {
-            List<Category> cats = result.faceBlendshapes().get().get(0);
-            int bsLimit = Math.min(BLENDSHAPE_COUNT, cats.size());
-            for (int i = 0; i < bsLimit; i++) {
-                blendshapes[i] = cats.get(i).score();
-            }
-        }
+        float yawDeg = primary.getHeadEulerAngleY();
+        float pitchDeg = -primary.getHeadEulerAngleX(); // +pitch = looking down
 
-        listener.onLandmarksReady(packed, blendshapes, ts);
+        listener.onFaceMetricsReady(faces.size(), eyeOpen, yawDeg, pitchDeg, ts);
     }
 
     public void close() {
-        if (faceLandmarker != null) {
+        if (faceDetector != null) {
             try {
-                faceLandmarker.close();
+                faceDetector.close();
             } catch (Exception ignored) {
             }
-            faceLandmarker = null;
+            faceDetector = null;
         }
     }
 }

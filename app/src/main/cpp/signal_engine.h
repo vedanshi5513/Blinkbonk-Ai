@@ -8,7 +8,7 @@ namespace neurofocus {
 
 /**
  * Stateful per-session C++17 signal processor.
- * Tracks rolling 60s EAR/PERCLOS, blink kinematics, brow tension, head pose,
+ * Tracks rolling 60s eye openness / PERCLOS, blink kinematics, head pose,
  * and zero-touch air gestures (head nod = 1, double blink = 2) under < 5ms per frame.
  */
 class SignalEngine {
@@ -25,6 +25,12 @@ public:
                               const float* blendshapes,
                               int blendshapeCount,
                               int64_t timestampMs);
+
+    std::vector<float> updateFromMlKit(float eyeOpenProb,
+                                       float headYawDeg,
+                                       float headPitchDeg,
+                                       int faceCount,
+                                       int64_t timestampMs);
 
     std::vector<float> getMetrics() const;
 
@@ -64,7 +70,7 @@ private:
     // Latest packed metrics:
     // { ear, blinkRatePerMin, blinkDurationMs, browTension0to1,
     //   headYawDeg, headPitchDeg, faceCount, fatigueIndex0to1, focusScore0to1, gestureCode }
-    float metrics_[kMetricCount] = {0.30f, 15.0f, 160.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.1f, 0.9f, 0.0f};
+    float metrics_[kMetricCount] = {0.30f, 0.0f, 160.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.08f, 0.92f, 0.0f};
 };
 
 } // namespace neurofocus

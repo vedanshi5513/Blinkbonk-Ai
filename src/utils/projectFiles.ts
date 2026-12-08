@@ -21,7 +21,6 @@ const rawModules = import.meta.glob(
     '/app/build.gradle.kts',
     '/app/proguard-rules.pro',
     '/app/src/main/AndroidManifest.xml',
-    '/app/src/main/assets/ASSET_README.txt',
     '/app/src/main/cpp/*',
     '/app/src/main/res/**/*.xml',
     '/app/src/main/java/**/*.java',

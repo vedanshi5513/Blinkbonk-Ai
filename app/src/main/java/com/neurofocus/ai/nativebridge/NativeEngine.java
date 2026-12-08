@@ -32,6 +32,15 @@ public final class NativeEngine {
             long timestampMs
     );
 
+    public static native float[] updateFromMlKit(
+            long h,
+            float eyeOpenProb,
+            float headYawDeg,
+            float headPitchDeg,
+            int faceCount,
+            long timestampMs
+    );
+
     public static native void calibrate(long h, float[] landmarks);
 
     public static native float[] getMetrics(long h);

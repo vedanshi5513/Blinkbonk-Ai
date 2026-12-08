@@ -70,6 +70,27 @@ Java_com_neurofocus_ai_nativebridge_NativeEngine_update(JNIEnv* env,
     return toJFloatArray(env, result);
 }
 
+JNIEXPORT jfloatArray JNICALL
+Java_com_neurofocus_ai_nativebridge_NativeEngine_updateFromMlKit(JNIEnv* env,
+                                                                 jclass /*clazz*/,
+                                                                 jlong handle,
+                                                                 jfloat eyeOpenProb,
+                                                                 jfloat headYawDeg,
+                                                                 jfloat headPitchDeg,
+                                                                 jint faceCount,
+                                                                 jlong timestampMs) {
+    auto* engine = reinterpret_cast<SignalEngine*>(handle);
+    if (engine == nullptr) {
+        return toJFloatArray(env, std::vector<float>(SignalEngine::kMetricCount, 0.0f));
+    }
+    return toJFloatArray(env, engine->updateFromMlKit(
+        static_cast<float>(eyeOpenProb),
+        static_cast<float>(headYawDeg),
+        static_cast<float>(headPitchDeg),
+        static_cast<int>(faceCount),
+        static_cast<int64_t>(timestampMs)));
+}
+
 JNIEXPORT void JNICALL
 Java_com_neurofocus_ai_nativebridge_NativeEngine_calibrate(JNIEnv* env,
                                                            jclass /*clazz*/,

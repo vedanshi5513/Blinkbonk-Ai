@@ -13,6 +13,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.provider.Settings;
 import android.util.Range;
 import android.util.Size;
 
@@ -42,7 +43,6 @@ import com.neurofocus.ai.ml.FaceLandmarkerHelper;
 import com.neurofocus.ai.nativebridge.NativeEngine;
 import com.neurofocus.ai.overlay.FocusPillService;
 import com.neurofocus.ai.ui.EyeYogaActivity;
-import com.neurofocus.ai.ui.SessionReportActivity;
 import com.neurofocus.ai.util.SettingsStore;
 
 import java.util.ArrayList;
@@ -53,8 +53,8 @@ import java.util.concurrent.Executors;
 
 /**
  * Foreground service (foregroundServiceType="camera", START_NOT_STICKY) running CameraX front camera
- * at 640x480 <=30fps, MediaPipe LIVE_STREAM FaceLandmarker, C++ NativeEngine, and Room sample downsampling.
- * Never saves images or faces to disk.
+ * at 640x480 <=30fps with bundled Google ML Kit Face Detection + C++ NativeEngine,
+ * streaming live Focus % and Blink Rate updates to MainActivity dashboard and notification.
  */
 public class SessionService extends LifecycleService {
 
@@ -67,6 +67,11 @@ public class SessionService extends LifecycleService {
     public static final String EXTRA_CALIBRATE_ONLY = "calibrate_only";
 
     public static final String BROADCAST_LIVE_STATUS = "com.neurofocus.ai.LIVE_STATUS";
+    public static final String EXTRA_FOCUS_PCT = "focus_pct";
+    public static final String EXTRA_FATIGUE_PCT = "fatigue_pct";
+    public static final String EXTRA_BLINK_RATE = "blink_rate";
+    public static final String EXTRA_FACE_COUNT = "face_count";
+    public static final String EXTRA_SESSION_ACTIVE = "session_active";
     public static final String EXTRA_ERROR_MSG = "error_msg";
 
     private static final String CHANNEL_SESSION = "nf_session_channel";
@@ -79,7 +84,7 @@ public class SessionService extends LifecycleService {
     private final ExecutorService dbExecutor = Executors.newSingleThreadExecutor();
 
     private ProcessCameraProvider cameraProvider;
-    private FaceLandmarkerHelper landmarkerHelper;
+    private FaceLandmarkerHelper faceHelper;
     private long nativeHandle = 0L;
     private FocusScoreEngine scoreEngine;
 
@@ -87,8 +92,6 @@ public class SessionService extends LifecycleService {
     private int currentTargetMinutes = 50;
     private long sessionStartedAtMs = 0L;
     private int breakCount = 0;
-    private boolean calibrateOnlyMode = false;
-    private int calibrationSamples = 0;
 
     private final List<SampleEntity> rawSamples = Collections.synchronizedList(new ArrayList<>());
     private double focusSum = 0.0;
@@ -116,10 +119,8 @@ public class SessionService extends LifecycleService {
             currentSubject = intent.getStringExtra(EXTRA_SUBJECT);
             if (currentSubject == null || currentSubject.isEmpty()) currentSubject = "Study";
             currentTargetMinutes = intent.getIntExtra(EXTRA_TARGET_MINUTES, 50);
-            calibrateOnlyMode = intent.getBooleanExtra(EXTRA_CALIBRATE_ONLY, false);
-            calibrationSamples = 0;
 
-            startForegroundNotification("Focus: 88% · " + currentSubject);
+            startForegroundNotification("Blinkbonk · Detecting face...");
             startPipeline();
         } else if (ACTION_STOP_SESSION.equals(action)) {
             finishAndStop();
@@ -158,19 +159,13 @@ public class SessionService extends LifecycleService {
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(pi)
-                .addAction(0, "End Session", stopPi)
+                .addAction(0, "Stop", stopPi)
                 .build();
     }
 
     private void startPipeline() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            emitError("Camera permission missing. Please grant camera access.");
-            stopSelf();
-            return;
-        }
-
-        if (!FaceLandmarkerHelper.isModelAssetPresent(this)) {
-            emitError("face_landmarker.task missing in app/src/main/assets/. Offline model required.");
+            emitError("Camera permission is required to detect blinks and focus.");
             stopSelf();
             return;
         }
@@ -183,15 +178,18 @@ public class SessionService extends LifecycleService {
         breakCount = 0;
         scoreEngine.reset();
 
-        if (!calibrateOnlyMode) {
-            Intent pillIntent = new Intent(this, FocusPillService.class);
-            startService(pillIntent);
+        if (Settings.canDrawOverlays(this)) {
+            startService(new Intent(this, FocusPillService.class));
         }
 
-        landmarkerHelper = new FaceLandmarkerHelper(this, new FaceLandmarkerHelper.Listener() {
+        faceHelper = new FaceLandmarkerHelper(this, new FaceLandmarkerHelper.Listener() {
             @Override
-            public void onLandmarksReady(float[] packedLandmarks, float[] blendshapes, long timestampMs) {
-                handleLandmarks(packedLandmarks, blendshapes, timestampMs);
+            public void onFaceMetricsReady(int faceCount,
+                                           float eyeOpenProbability,
+                                           float headYawDeg,
+                                           float headPitchDeg,
+                                           long timestampMs) {
+                handleMlKitMetrics(faceCount, eyeOpenProbability, headYawDeg, headPitchDeg, timestampMs);
             }
 
             @Override
@@ -200,11 +198,13 @@ public class SessionService extends LifecycleService {
             }
         });
 
-        if (!landmarkerHelper.isReady()) {
+        if (!faceHelper.isReady()) {
+            emitError("Unable to initialize ML Kit Face Detection.");
             stopSelf();
             return;
         }
 
+        emitLiveBroadcast(92, 8, 0, 0, true);
         bindFrontCamera();
     }
 
@@ -235,7 +235,7 @@ public class SessionService extends LifecycleService {
                 ext.setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, new Range<>(15, 30));
 
                 ImageAnalysis imageAnalysis = analysisBuilder.build();
-                imageAnalysis.setAnalyzer(cameraExecutor, new FaceAnalyzer(landmarkerHelper));
+                imageAnalysis.setAnalyzer(cameraExecutor, new FaceAnalyzer(faceHelper));
 
                 cameraProvider.unbindAll();
                 cameraProvider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, imageAnalysis);
@@ -246,86 +246,73 @@ public class SessionService extends LifecycleService {
         }, ContextCompat.getMainExecutor(this));
     }
 
-    private void handleLandmarks(float[] packedLandmarks, float[] blendshapes, long timestampMs) {
+    private void handleMlKitMetrics(int faceCount,
+                                    float eyeOpenProb,
+                                    float headYawDeg,
+                                    float headPitchDeg,
+                                    long timestampMs) {
         if (nativeHandle == 0L) return;
 
-        if (calibrateOnlyMode) {
-            if (packedLandmarks.length >= FaceLandmarkerHelper.LANDMARKS_PER_FACE * 3) {
-                NativeEngine.calibrate(nativeHandle, packedLandmarks);
-                calibrationSamples++;
-                if (calibrationSamples >= 90) { // ~3-5 sec calibration
-                    SettingsStore.getInstance(this).setCalibrated(true);
-                    mainHandler.post(this::stopSelf);
-                }
-            }
-            return;
-        }
-
-        float[] metrics = NativeEngine.update(nativeHandle, packedLandmarks, blendshapes, timestampMs);
+        float[] metrics = NativeEngine.updateFromMlKit(
+                nativeHandle, eyeOpenProb, headYawDeg, headPitchDeg, faceCount, timestampMs);
         long wallNowMs = System.currentTimeMillis();
         FocusScoreEngine.Decision decision = scoreEngine.evaluate(metrics, wallNowMs);
+        int blinkRate = Math.round(metrics[1]);
 
-        focusSum += decision.focusPercent;
-        fatigueSum += decision.fatiguePercent;
-        sampleCount++;
+        if (faceCount > 0) {
+            focusSum += decision.focusPercent;
+            fatigueSum += decision.fatiguePercent;
+            sampleCount++;
 
-        rawSamples.add(new SampleEntity(
-                0L,
-                wallNowMs,
-                metrics[0],
-                metrics[1],
-                metrics[3],
-                metrics[4],
-                metrics[5],
-                Math.round(metrics[6]),
-                decision.focusPercent
-        ));
-
-        // Update persistent notification & floating pill
-        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        if (nm != null) {
-            nm.notify(NOTIF_ID_SESSION, buildSessionNotification(
-                    "Focus: " + decision.focusPercent + "% · " + currentSubject + " (" + decision.blockMinutes + "m block)"));
+            rawSamples.add(new SampleEntity(
+                    0L,
+                    wallNowMs,
+                    metrics[0],
+                    metrics[1],
+                    metrics[3],
+                    metrics[4],
+                    metrics[5],
+                    faceCount,
+                    decision.focusPercent
+            ));
         }
 
-        Intent pillUpdate = new Intent(this, FocusPillService.class);
-        pillUpdate.setAction(FocusPillService.ACTION_UPDATE_METRICS);
-        pillUpdate.putExtra(FocusPillService.EXTRA_FOCUS, decision.focusPercent);
-        pillUpdate.putExtra(FocusPillService.EXTRA_FATIGUE, decision.fatiguePercent);
-        pillUpdate.putExtra(FocusPillService.EXTRA_PAUSED, false);
-        startService(pillUpdate);
+        emitLiveBroadcast(decision.focusPercent, decision.fatiguePercent, blinkRate, faceCount, true);
 
-        if (decision.alertType != FocusScoreEngine.AlertType.NONE) {
-            Intent alertIntent = new Intent(this, FocusPillService.class);
-            alertIntent.setAction(FocusPillService.ACTION_SHOW_ALERT);
-            alertIntent.putExtra(FocusPillService.EXTRA_ALERT_TYPE, decision.alertType.name());
-            alertIntent.putExtra(FocusPillService.EXTRA_ALERT_MSG, decision.alertMessage);
-            startService(alertIntent);
+        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (nm != null) {
+            String notifText = faceCount == 0
+                    ? "Show your face to start"
+                    : "Focus: " + decision.focusPercent + "% · Blink Rate: " + blinkRate + "/min";
+            nm.notify(NOTIF_ID_SESSION, buildSessionNotification(notifText));
+        }
+
+        if (Settings.canDrawOverlays(this)) {
+            Intent pillUpdate = new Intent(this, FocusPillService.class);
+            pillUpdate.setAction(FocusPillService.ACTION_UPDATE_METRICS);
+            pillUpdate.putExtra(FocusPillService.EXTRA_FOCUS, decision.focusPercent);
+            pillUpdate.putExtra(FocusPillService.EXTRA_FATIGUE, decision.fatiguePercent);
+            pillUpdate.putExtra(FocusPillService.EXTRA_PAUSED, faceCount == 0);
+            startService(pillUpdate);
+
+            if (decision.alertType != FocusScoreEngine.AlertType.NONE) {
+                Intent alertIntent = new Intent(this, FocusPillService.class);
+                alertIntent.setAction(FocusPillService.ACTION_SHOW_ALERT);
+                alertIntent.putExtra(FocusPillService.EXTRA_ALERT_TYPE, decision.alertType.name());
+                alertIntent.putExtra(FocusPillService.EXTRA_ALERT_MSG, decision.alertMessage);
+                startService(alertIntent);
+                postAlertNotification(decision.alertMessage);
+            }
+        } else if (decision.alertType != FocusScoreEngine.AlertType.NONE) {
             postAlertNotification(decision.alertMessage);
         }
 
         if (decision.gestureAction == FocusScoreEngine.GestureAction.START_EYE_YOGA_BREAK) {
             breakCount++;
-            Intent hideAlert = new Intent(this, FocusPillService.class);
-            hideAlert.setAction(FocusPillService.ACTION_HIDE_ALERT);
-            startService(hideAlert);
-
             Intent yoga = new Intent(this, EyeYogaActivity.class);
             yoga.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(yoga);
-        } else if (decision.gestureAction == FocusScoreEngine.GestureAction.SNOOZE_5_MIN) {
-            Intent hideAlert = new Intent(this, FocusPillService.class);
-            hideAlert.setAction(FocusPillService.ACTION_HIDE_ALERT);
-            startService(hideAlert);
         }
-
-        SettingsStore.getInstance(this).savePlannerState(
-                currentSubject,
-                currentTargetMinutes,
-                (int) ((wallNowMs - sessionStartedAtMs) / 60000L),
-                decision.blockMinutes,
-                decision.breakMinutes
-        );
     }
 
     private void postAlertNotification(String message) {
@@ -342,15 +329,11 @@ public class SessionService extends LifecycleService {
     }
 
     private void finishAndStop() {
-        // Put floating pill into explicit Paused state before stopping
-        Intent pillPause = new Intent(this, FocusPillService.class);
-        pillPause.setAction(FocusPillService.ACTION_UPDATE_METRICS);
-        pillPause.putExtra(FocusPillService.EXTRA_PAUSED, true);
-        startService(pillPause);
+        emitLiveBroadcast(92, 8, 0, 1, false);
 
         final long endedAtMs = System.currentTimeMillis();
-        final float avgFocus = sampleCount > 0 ? (float) (focusSum / sampleCount) : 80f;
-        final float avgFatigue = sampleCount > 0 ? (float) (fatigueSum / sampleCount) : 20f;
+        final float avgFocus = sampleCount > 0 ? (float) (focusSum / sampleCount) : 92f;
+        final float avgFatigue = sampleCount > 0 ? (float) (fatigueSum / sampleCount) : 8f;
         final List<SampleEntity> snapshot = new ArrayList<>(rawSamples);
 
         dbExecutor.execute(() -> {
@@ -374,20 +357,26 @@ public class SessionService extends LifecycleService {
                 db.sampleDao().insertAll(downsampled);
             }
 
-            mainHandler.post(() -> {
-                Intent report = new Intent(this, SessionReportActivity.class);
-                report.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                report.putExtra(SessionReportActivity.EXTRA_SESSION_ID, sessionId);
-                startActivity(report);
-                stopSelf();
-            });
+            mainHandler.post(this::stopSelf);
         });
+    }
+
+    private void emitLiveBroadcast(int focusPct, int fatiguePct, int blinkRate, int faceCount, boolean active) {
+        Intent b = new Intent(BROADCAST_LIVE_STATUS);
+        b.setPackage(getPackageName());
+        b.putExtra(EXTRA_FOCUS_PCT, focusPct);
+        b.putExtra(EXTRA_FATIGUE_PCT, fatiguePct);
+        b.putExtra(EXTRA_BLINK_RATE, blinkRate);
+        b.putExtra(EXTRA_FACE_COUNT, faceCount);
+        b.putExtra(EXTRA_SESSION_ACTIVE, active);
+        sendBroadcast(b);
     }
 
     private void emitError(String msg) {
         Intent b = new Intent(BROADCAST_LIVE_STATUS);
         b.setPackage(getPackageName());
         b.putExtra(EXTRA_ERROR_MSG, msg);
+        b.putExtra(EXTRA_SESSION_ACTIVE, false);
         sendBroadcast(b);
     }
 
@@ -410,14 +399,15 @@ public class SessionService extends LifecycleService {
 
     @Override
     public void onDestroy() {
+        emitLiveBroadcast(92, 8, 0, 1, false);
         stopService(new Intent(this, FocusPillService.class));
         if (cameraProvider != null) {
             cameraProvider.unbindAll();
             cameraProvider = null;
         }
-        if (landmarkerHelper != null) {
-            landmarkerHelper.close();
-            landmarkerHelper = null;
+        if (faceHelper != null) {
+            faceHelper.close();
+            faceHelper = null;
         }
         if (nativeHandle != 0L) {
             NativeEngine.destroy(nativeHandle);

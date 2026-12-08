@@ -48,14 +48,14 @@ public class BarChartView extends View {
     }
 
     private void init() {
-        gridPaint.setColor(Color.parseColor("#E2E8F0"));
+        gridPaint.setColor(Color.parseColor("#EDE9FE"));
         gridPaint.setStrokeWidth(2f);
 
-        labelPaint.setColor(Color.parseColor("#475569"));
+        labelPaint.setColor(Color.parseColor("#6B5B8A"));
         labelPaint.setTextSize(28f);
         labelPaint.setTextAlign(Paint.Align.CENTER);
 
-        valuePaint.setColor(Color.parseColor("#0F172A"));
+        valuePaint.setColor(Color.parseColor("#2D1E4F"));
         valuePaint.setTextSize(26f);
         valuePaint.setTextAlign(Paint.Align.CENTER);
         valuePaint.setFakeBoldText(true);
@@ -84,7 +84,7 @@ public class BarChartView extends View {
 
         if (entries.isEmpty()) {
             labelPaint.setTextSize(34f);
-            canvas.drawText("No Focus DNA samples yet", w / 2f, h / 2f, labelPaint);
+            canvas.drawText("No focus sessions yet", w / 2f, h / 2f, labelPaint);
             return;
         }
 
@@ -99,7 +99,7 @@ public class BarChartView extends View {
             float barTop = topPad + chartH * (1f - ratio);
             float barBottom = topPad + chartH;
 
-            barPaint.setColor(Color.parseColor(e.highlight ? "#2563EB" : "#94A3B8"));
+            barPaint.setColor(Color.parseColor(e.highlight ? "#7C3AED" : "#C4B5FD"));
             barRect.set(cx - barW / 2f, barTop, cx + barW / 2f, barBottom);
             canvas.drawRoundRect(barRect, 10f, 10f, barPaint);
 

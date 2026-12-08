@@ -62,10 +62,6 @@ android {
         }
     }
 
-    androidResources {
-        noCompress += "task"
-    }
-
     packaging {
         resources {
             excludes += setOf("/META-INF/{AL2.0,LGPL2.1}")
@@ -88,8 +84,8 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$cameraxVersion")
     implementation("androidx.camera:camera-view:$cameraxVersion")
 
-    // MediaPipe Tasks Vision (Face Landmarker LIVE_STREAM from local asset)
-    implementation("com.google.mediapipe:tasks-vision:0.10.21")
+    // Google ML Kit Face Detection (100% bundled on-device, zero extra model file download)
+    implementation("com.google.mlkit:face-detection:16.1.7")
 
     // Room local persistence (numeric metrics only, zero faces/frames)
     val roomVersion = "2.6.1"

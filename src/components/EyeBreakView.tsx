@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Pause, Play, RotateCcw } from 'lucide-react';
-import { BlinkbonkMascot, type BlinkbonkGaze } from './BlinkbonkMascot';
+import { BlinkbonkMascot } from './BlinkbonkMascot';
 
 type BreakStatus = 'ready' | 'running' | 'paused';
 
@@ -22,7 +22,7 @@ export const EyeBreakView: React.FC = () => {
 
   const phaseText =
     elapsed >= 20
-      ? 'Break Complete — Eyes Refreshed'
+      ? 'Break Complete — Eyes Refreshed!'
       : elapsed < 5
         ? 'Look Near'
         : elapsed < 10
@@ -33,103 +33,67 @@ export const EyeBreakView: React.FC = () => {
 
   const orbOffset =
     elapsed >= 10 && elapsed < 15
-      ? '-translate-x-24'
+      ? '-translate-x-20'
       : elapsed >= 15 && elapsed < 20
-        ? 'translate-x-24'
+        ? 'translate-x-20'
         : 'translate-x-0';
 
-  const orbSize = elapsed < 5 ? 'w-16 h-16' : elapsed < 10 ? 'w-8 h-8' : 'w-12 h-12';
-
-  const bearGaze: BlinkbonkGaze =
-    elapsed >= 20
-      ? 'center'
-      : elapsed < 5
-        ? 'near'
-        : elapsed < 10
-          ? 'far'
-          : elapsed < 15
-            ? 'left'
-            : 'right';
-
-  const handleStart = () => {
-    if (elapsed >= 20) setElapsed(0);
-    setStatus('running');
-  };
-
-  const handlePause = () => {
-    if (status === 'running') setStatus('paused');
-  };
-
-  const handleReset = () => {
-    setStatus('ready');
-    setElapsed(0);
-  };
+  const orbSize = elapsed < 5 ? 'w-14 h-14' : elapsed < 10 ? 'w-7 h-7' : 'w-10 h-10';
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-          20-Second Eye Break
-        </h1>
-        <p className="text-sm text-slate-400 mt-0.5">
-          Follow the glowing circle smoothly to relax eye strain
-        </p>
+    <div className="bg-white rounded-[32px] p-6 shadow-[0_14px_36px_-10px_rgba(109,40,217,0.18)] flex flex-col items-center space-y-5">
+      <div className="flex items-center gap-4">
+        <BlinkbonkMascot winking={status !== 'paused'} sizeClass="w-16 h-16" />
+        <div>
+          <div className="text-3xl font-extrabold text-[#2D1E4F] font-display tabular-nums">
+            {20 - elapsed}s
+          </div>
+          <div className="text-xs font-bold text-[#7C3AED]">{phaseText}</div>
+        </div>
       </div>
 
-      <div className="rounded-3xl bg-gradient-to-b from-white/[0.06] to-white/[0.02] border border-white/10 p-8 flex flex-col items-center space-y-6">
-        <div className="flex flex-col sm:flex-row items-center gap-6">
-          <BlinkbonkMascot
-            mood={status === 'paused' ? 'paused' : 'eyebreak'}
-            gazeDirection={bearGaze}
-            size="md"
-            showMessage={false}
-          />
-          <div className="text-center sm:text-left space-y-1">
-            <div className="text-4xl font-extrabold font-mono tabular-nums text-white">
-              {20 - elapsed}s
-            </div>
-            <div className="text-sm font-medium text-purple-300">{phaseText}</div>
-          </div>
-        </div>
+      <div className="relative w-full h-44 rounded-3xl bg-[#F5F0FF] border border-[#DDD6FE] flex items-center justify-center overflow-hidden">
+        <div className="w-32 h-32 rounded-full border-2 border-[#DDD6FE]" />
+        <div
+          className={`absolute rounded-full bg-gradient-to-tr from-[#7C3AED] to-[#A855F7] shadow-[0_0_24px_rgba(124,58,237,0.45)] transition-all duration-500 ${orbSize} ${orbOffset}`}
+        />
+      </div>
 
-        <div className="relative w-full h-72 rounded-3xl bg-slate-950/80 border border-white/10 flex items-center justify-center overflow-hidden">
-          <div className="w-56 h-56 rounded-full border border-white/10" />
-          <div
-            className={`absolute rounded-full bg-gradient-to-tr from-purple-500 to-blue-400 shadow-[0_0_40px_rgba(139,92,246,0.6)] transition-all duration-500 ${orbSize} ${orbOffset}`}
-          />
-        </div>
+      <div className="flex items-center justify-center gap-3 w-full">
+        <button
+          type="button"
+          onClick={() => {
+            if (elapsed >= 20) setElapsed(0);
+            setStatus('running');
+          }}
+          disabled={status === 'running'}
+          className="flex-1 min-h-[46px] rounded-full bg-gradient-to-r from-[#8B5CF6] to-[#6D28D9] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45"
+        >
+          <Play className="w-3.5 h-3.5 fill-current" />
+          <span>{status === 'paused' ? 'Resume' : 'Start'}</span>
+        </button>
 
-        {/* 3 Rounded Controls: Start, Pause, Reset */}
-        <div className="flex flex-wrap items-center justify-center gap-4">
-          <button
-            type="button"
-            onClick={handleStart}
-            disabled={status === 'running'}
-            className="min-h-[50px] px-8 py-3 rounded-full bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 disabled:opacity-45 text-white text-sm font-semibold flex items-center gap-2 cursor-pointer whitespace-nowrap"
-          >
-            <Play className="w-4 h-4 fill-current" />
-            <span>{status === 'paused' ? 'Resume' : 'Start'}</span>
-          </button>
+        <button
+          type="button"
+          onClick={() => setStatus('paused')}
+          disabled={status !== 'running'}
+          className="min-h-[46px] px-5 rounded-full bg-[#EDE9FE] text-[#6D28D9] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45"
+        >
+          <Pause className="w-3.5 h-3.5" />
+          <span>Pause</span>
+        </button>
 
-          <button
-            type="button"
-            onClick={handlePause}
-            disabled={status !== 'running'}
-            className="min-h-[50px] px-8 py-3 rounded-full bg-white/10 hover:bg-white/15 disabled:opacity-40 border border-white/15 text-white text-sm font-semibold flex items-center gap-2 cursor-pointer whitespace-nowrap"
-          >
-            <Pause className="w-4 h-4" />
-            <span>Pause</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleReset}
-            className="min-h-[50px] px-8 py-3 rounded-full bg-white/5 hover:bg-white/10 border border-white/15 text-slate-200 text-sm font-semibold flex items-center gap-2 cursor-pointer whitespace-nowrap"
-          >
-            <RotateCcw className="w-4 h-4" />
-            <span>Reset</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setStatus('ready');
+            setElapsed(0);
+          }}
+          className="min-h-[46px] px-5 rounded-full bg-[#F5F0FF] text-[#6B5B8A] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+          <span>Reset</span>
+        </button>
       </div>
     </div>
   );

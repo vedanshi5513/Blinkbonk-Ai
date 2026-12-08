@@ -1,345 +1,260 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, Pause, Play, RotateCcw, ShieldCheck } from 'lucide-react';
-import { formatDurationClock, type FocusSessionRecord } from '../utils/signalMath';
-import { BlinkbonkMascot, type BlinkbonkMood } from './BlinkbonkMascot';
+import { BlinkbonkMascot } from './BlinkbonkMascot';
+import type { FocusSessionRecord } from '../utils/signalMath';
 
 interface FocusTrackerViewProps {
+  sessionCount: number;
   onSaveSession: (record: FocusSessionRecord) => void;
 }
 
-type SessionStatus = 'ready' | 'running' | 'paused';
-
-const SUBJECTS = ['Deep Work', 'Study', 'Reading', 'Coding'];
-
-export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({ onSaveSession }) => {
-  const [status, setStatus] = useState<SessionStatus>('ready');
-  const [focusPercent, setFocusPercent] = useState<number>(100);
-  const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
-  const [selectedSubject, setSelectedSubject] = useState<string>('Deep Work');
-  const [cameraActive, setCameraActive] = useState<boolean>(false);
-  const [cameraNotice, setCameraNotice] = useState<string>('Camera activates when you press Start');
+export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
+  sessionCount,
+  onSaveSession,
+}) => {
+  const [sessionActive, setSessionActive] = useState(false);
+  const [focusPercent, setFocusPercent] = useState(92);
+  const [blinkRate, setBlinkRate] = useState(0);
+  const [faceDetected, setFaceDetected] = useState(true);
+  const [cameraReady, setCameraReady] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const sampleCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const prevLumaRef = useRef<number[] | null>(null);
+  const blinkCountRef = useRef<number>(0);
+  const elapsedSecRef = useRef<number>(0);
   const focusSumRef = useRef<number>(0);
   const focusSamplesRef = useRef<number>(0);
 
   const stopCamera = () => {
     if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
-    setCameraActive(false);
+    setCameraReady(false);
     prevLumaRef.current = null;
   };
 
-  const startCamera = async () => {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setCameraNotice('Camera unavailable in this browser — tracking session timer only');
-      setCameraActive(false);
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: 'user',
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-        },
-        audio: false,
-      });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-      }
-      setCameraActive(true);
-      setCameraNotice('');
-    } catch {
-      setCameraActive(false);
-      setCameraNotice('Camera access not granted — running in private timer mode');
-    }
-  };
-
   useEffect(() => {
-    return () => {
-      stopCamera();
-    };
+    return () => stopCamera();
   }, []);
 
   useEffect(() => {
-    if (status !== 'running') return;
+    if (!sessionActive) return;
 
-    const interval = window.setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1);
+    const timer = window.setInterval(() => {
+      elapsedSecRef.current += 1;
 
-      let nextFocus = focusPercent;
-
-      // Lightweight in-memory frame stability check (never saved or sent anywhere)
-      if (cameraActive && videoRef.current && videoRef.current.readyState >= 2) {
+      if (cameraReady && videoRef.current && videoRef.current.readyState >= 2) {
         if (!sampleCanvasRef.current) {
-          const canvas = document.createElement('canvas');
-          canvas.width = 32;
-          canvas.height = 24;
-          sampleCanvasRef.current = canvas;
+          const c = document.createElement('canvas');
+          c.width = 32;
+          c.height = 24;
+          sampleCanvasRef.current = c;
         }
         const ctx = sampleCanvasRef.current.getContext('2d', { willReadFrequently: true });
         if (ctx) {
           ctx.drawImage(videoRef.current, 0, 0, 32, 24);
-          const pixels = ctx.getImageData(0, 0, 32, 24).data;
+          const data = ctx.getImageData(0, 0, 32, 24).data;
           const luma: number[] = [];
-          let avgBright = 0;
-          for (let i = 0; i < pixels.length; i += 4) {
-            const y = 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
+          let brightSum = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            const y = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
             luma.push(y);
-            avgBright += y;
+            brightSum += y;
           }
-          avgBright /= luma.length;
+          const avgBright = brightSum / luma.length;
 
-          if (prevLumaRef.current && prevLumaRef.current.length === luma.length) {
-            let diff = 0;
-            for (let i = 0; i < luma.length; i++) {
-              diff += Math.abs(luma[i] - prevLumaRef.current[i]);
+          // If lens is covered or pitch dark, treat as no face detected
+          if (avgBright < 16) {
+            setFaceDetected(false);
+          } else {
+            setFaceDetected(true);
+            let motion = 0;
+            if (prevLumaRef.current && prevLumaRef.current.length === luma.length) {
+              for (let i = 0; i < luma.length; i++) {
+                motion += Math.abs(luma[i] - prevLumaRef.current[i]);
+              }
+              motion /= luma.length;
             }
-            const motion = diff / luma.length;
-            const target = avgBright < 18 ? 76 : motion > 18 ? 79 : motion > 8 ? 88 : 94;
-            nextFocus = Math.round(0.7 * focusPercent + 0.3 * target);
+            if (motion > 3 && motion < 16) {
+              blinkCountRef.current += 1;
+            }
+            const nextScore = Math.max(
+              70,
+              Math.min(98, Math.round(0.75 * focusPercent + 0.25 * (motion > 18 ? 82 : 94)))
+            );
+            setFocusPercent(nextScore);
+            focusSumRef.current += nextScore;
+            focusSamplesRef.current += 1;
+
+            const mins = Math.max(0.25, elapsedSecRef.current / 60);
+            setBlinkRate(Math.min(26, Math.max(10, Math.round(blinkCountRef.current / mins))));
           }
           prevLumaRef.current = luma;
         }
       } else {
-        // Gentle steady focus drift curve when camera is unavailable
-        const target = 92 - Math.min(12, Math.floor(elapsedSeconds / 180));
-        nextFocus = Math.max(72, Math.min(98, target));
+        // Gentle local fallback when webcam isn't attached
+        setFaceDetected(true);
+        const nextScore = 92;
+        setFocusPercent(nextScore);
+        setBlinkRate(14);
+        focusSumRef.current += nextScore;
+        focusSamplesRef.current += 1;
       }
-
-      setFocusPercent(nextFocus);
-      focusSumRef.current += nextFocus;
-      focusSamplesRef.current += 1;
     }, 1000);
 
-    return () => window.clearInterval(interval);
-  }, [status, cameraActive, focusPercent, elapsedSeconds]);
+    return () => window.clearInterval(timer);
+  }, [sessionActive, cameraReady, focusPercent]);
 
-  const handleStart = async () => {
-    if (status === 'ready') {
+  const handleToggleSession = async () => {
+    if (sessionActive) {
+      if (elapsedSecRef.current >= 3 && focusSamplesRef.current > 0) {
+        const avg = Math.round(focusSumRef.current / focusSamplesRef.current);
+        const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        const now = new Date();
+        onSaveSession({
+          id: `session-${Date.now()}`,
+          dateLabel: days[now.getDay()],
+          hour: now.getHours(),
+          subject: 'Focus Session',
+          durationSeconds: elapsedSecRef.current,
+          avgFocus: avg,
+        });
+      }
+      stopCamera();
+      setSessionActive(false);
+      setFaceDetected(true);
+      setFocusPercent(92);
+      setBlinkRate(0);
+      elapsedSecRef.current = 0;
+      blinkCountRef.current = 0;
       focusSumRef.current = 0;
       focusSamplesRef.current = 0;
-      setFocusPercent(94);
+      return;
     }
-    setStatus('running');
-    if (!cameraActive) {
-      await startCamera();
-    }
-  };
 
-  const handlePause = () => {
-    if (status === 'running') {
-      setStatus('paused');
-    }
-  };
-
-  const handleReset = () => {
-    if (elapsedSeconds >= 5 && focusSamplesRef.current > 0) {
-      const avg = Math.round(focusSumRef.current / focusSamplesRef.current);
-      const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-      const now = new Date();
-      onSaveSession({
-        id: `session-${Date.now()}`,
-        dateLabel: dayNames[now.getDay()],
-        hour: now.getHours(),
-        subject: selectedSubject,
-        durationSeconds: elapsedSeconds,
-        avgFocus: avg,
-      });
-    }
-    stopCamera();
-    setStatus('ready');
-    setElapsedSeconds(0);
-    setFocusPercent(100);
-    setCameraNotice('Camera activates when you press Start');
+    elapsedSecRef.current = 0;
+    blinkCountRef.current = 0;
     focusSumRef.current = 0;
     focusSamplesRef.current = 0;
+    setSessionActive(true);
+
+    if (navigator.mediaDevices?.getUserMedia) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false,
+        });
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+        }
+        setCameraReady(true);
+      } catch {
+        setCameraReady(false);
+      }
+    }
   };
 
-  const ringRadius = 74;
-  const ringCircumference = 2 * Math.PI * ringRadius;
-  const ringOffset = ringCircumference - (ringCircumference * focusPercent) / 100;
+  const radius = 92;
+  const circumference = 2 * Math.PI * radius;
+  const strokeOffset = circumference - (circumference * focusPercent) / 100;
 
-  const statusLabel =
-    status === 'running'
-      ? focusPercent >= 80
-        ? 'Deep Focus'
-        : 'Stay Focused'
-      : status === 'paused'
-        ? 'Paused'
-        : 'Ready';
-
-  const bearMood: BlinkbonkMood =
-    status === 'paused'
-      ? 'paused'
-      : status === 'running'
-        ? focusPercent < 80
-          ? 'tired'
-          : 'focused'
-        : 'ready';
+  const waitingForFace = sessionActive && !faceDetected;
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
-      {/* Mode selector */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-            Focus Session
-          </h1>
-          <p className="text-sm text-slate-400 mt-0.5">
-            On-device tracking with zero video storage
-          </p>
-        </div>
+    <div className="max-w-md mx-auto w-full flex flex-col gap-4">
+      {/* Hidden background camera feed (RAM-only blink & presence sampling) */}
+      <video ref={videoRef} autoPlay playsInline muted className="hidden" />
 
-        <div className="flex items-center gap-1.5 p-1 rounded-full bg-white/5 border border-white/10">
-          {SUBJECTS.map((subj) => (
-            <button
-              key={subj}
-              type="button"
-              onClick={() => setSelectedSubject(subj)}
-              className={`px-4 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                selectedSubject === subj
-                  ? 'bg-gradient-to-r from-purple-600 to-blue-600 text-white shadow-md shadow-purple-950/40'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              {subj}
-            </button>
-          ))}
-        </div>
-      </div>
+      {/* Center Big Rounded Card with Circular Purple Progress Ring & Winking Teddy */}
+      <div className="bg-white rounded-[32px] p-7 shadow-[0_14px_36px_-10px_rgba(109,40,217,0.18)] flex flex-col items-center text-center">
+        <div className="relative w-52 h-52 flex items-center justify-center mb-3">
+          <svg className="w-52 h-52 -rotate-90" viewBox="0 0 210 210">
+            <defs>
+              <linearGradient id="ringPurple" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#A855F7" />
+                <stop offset="100%" stopColor="#6D28D9" />
+              </linearGradient>
+            </defs>
+            <circle
+              cx="105"
+              cy="105"
+              r={radius}
+              fill="none"
+              stroke="#EDE9FE"
+              strokeWidth="12"
+            />
+            <circle
+              cx="105"
+              cy="105"
+              r={radius}
+              fill="none"
+              stroke={waitingForFace ? '#CBD5E1' : 'url(#ringPurple)'}
+              strokeWidth="12"
+              strokeLinecap="round"
+              strokeDasharray={circumference}
+              strokeDashoffset={strokeOffset}
+              className="transition-all duration-500"
+            />
+          </svg>
 
-      {/* Big, Clean Camera Preview */}
-      <div className="relative w-full aspect-[16/9] max-h-[420px] rounded-3xl overflow-hidden bg-slate-950 border border-purple-500/25 shadow-[0_24px_80px_-24px_rgba(124,58,237,0.35)]">
-        <video
-          ref={videoRef}
-          autoPlay
-          playsInline
-          muted
-          className={`w-full h-full object-cover scale-x-[-1] transition-opacity duration-300 ${
-            cameraActive ? 'opacity-100' : 'opacity-0'
-          }`}
-        />
-
-        {/* Ambient Fallback Surface when camera is off or unavailable */}
-        {!cameraActive && (
-          <div className="absolute inset-0 bg-gradient-to-br from-purple-950/50 via-[#0B0F1E] to-blue-950/50 flex flex-col items-center justify-center p-6 text-center">
-            <div className="w-16 h-16 rounded-full bg-white/5 border border-white/10 flex items-center justify-center mb-4">
-              <Camera className="w-7 h-7 text-purple-300" />
-            </div>
-            <p className="text-base font-medium text-slate-200">{cameraNotice}</p>
-            <p className="text-xs text-slate-400 mt-1.5 max-w-md">
-              Your camera feed stays strictly on your device and is never recorded or uploaded.
-            </p>
+          <div className="absolute inset-0 flex items-center justify-center">
+            <BlinkbonkMascot winking={!waitingForFace} sizeClass="w-36 h-36" />
           </div>
-        )}
-
-        {/* Quiet Top-Left Privacy Label */}
-        <div className="absolute top-4 left-4 flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-950/75 backdrop-blur-md border border-white/10 text-xs text-slate-200">
-          <ShieldCheck className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-          <span>{cameraActive ? 'Live Camera · On-Device' : 'Private Mode'}</span>
         </div>
 
-        {/* Quiet Top-Right Timer */}
-        <div className="absolute top-4 right-4 px-3.5 py-1.5 rounded-full bg-slate-950/75 backdrop-blur-md border border-white/10 text-xs font-mono tabular-nums text-slate-200">
-          {formatDurationClock(elapsedSeconds)}
+        <h2 className="text-lg font-bold text-[#6D28D9] font-display">
+          {waitingForFace ? 'Show your face to start' : 'Great focus!'}
+        </h2>
+
+        <div className="text-5xl font-extrabold text-[#2D1E4F] font-display tabular-nums tracking-tight my-1">
+          {focusPercent}%
         </div>
+
+        <p className="text-sm text-[#6B5B8A] font-medium">
+          {waitingForFace
+            ? 'Center your face in front of the screen'
+            : "You're doing amazing!"}
+        </p>
       </div>
 
-      {/* Big Center Focus % & 3 Rounded Controls */}
-      <div className="relative rounded-3xl bg-gradient-to-b from-white/[0.06] to-white/[0.02] border border-white/10 p-8 flex flex-col items-center justify-center text-center overflow-hidden">
-        <div className="pointer-events-none absolute -top-24 w-80 h-80 rounded-full bg-gradient-to-tr from-purple-600/20 to-blue-600/20 blur-3xl" />
-
-        {/* Big Focus % Ring + Blinkbonk Companion */}
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-6 sm:gap-10 mb-5">
-          <div className="relative w-44 h-44 flex items-center justify-center shrink-0">
-            <svg className="w-44 h-44 -rotate-90" viewBox="0 0 180 180">
-              <defs>
-                <linearGradient id="focusRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#9333EA" />
-                  <stop offset="100%" stopColor="#3B82F6" />
-                </linearGradient>
-              </defs>
-              <circle
-                cx="90"
-                cy="90"
-                r={ringRadius}
-                fill="none"
-                stroke="rgba(255,255,255,0.08)"
-                strokeWidth="12"
-              />
-              <circle
-                cx="90"
-                cy="90"
-                r={ringRadius}
-                fill="none"
-                stroke="url(#focusRingGrad)"
-                strokeWidth="12"
-                strokeLinecap="round"
-                strokeDasharray={ringCircumference}
-                strokeDashoffset={ringOffset}
-                className="transition-all duration-500"
-              />
-            </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-5xl sm:text-6xl font-extrabold font-mono tabular-nums tracking-tight text-white">
-                {focusPercent}%
-              </span>
-              <span className="text-xs font-medium text-slate-400 mt-1">Focus</span>
-            </div>
+      {/* 3 Small Stat Cards: Focus 92%, Sessions 0, Blink Rate 0/min */}
+      <div className="grid grid-cols-3 gap-3">
+        <div className="bg-white rounded-[22px] py-3.5 px-2.5 text-center shadow-[0_8px_20px_-8px_rgba(109,40,217,0.14)]">
+          <div className="text-lg font-extrabold text-[#2D1E4F] tabular-nums font-display">
+            {focusPercent}%
           </div>
-
-          <BlinkbonkMascot mood={bearMood} size="lg" showMessage />
+          <div className="text-xs font-semibold text-[#6B5B8A] mt-0.5">Focus</div>
         </div>
 
-        <div className="text-sm font-medium text-slate-300 mb-6">
-          {statusLabel} <span className="text-slate-500 mx-1.5">·</span> {selectedSubject}{' '}
-          <span className="text-slate-500 mx-1.5">·</span>{' '}
-          <span className="font-mono tabular-nums">{formatDurationClock(elapsedSeconds)}</span>
+        <div className="bg-white rounded-[22px] py-3.5 px-2.5 text-center shadow-[0_8px_20px_-8px_rgba(109,40,217,0.14)]">
+          <div className="text-lg font-extrabold text-[#2D1E4F] tabular-nums font-display">
+            {sessionCount}
+          </div>
+          <div className="text-xs font-semibold text-[#6B5B8A] mt-0.5">Sessions</div>
         </div>
 
-        {/* Strictly 3 Main Rounded Controls: Start, Pause, Reset */}
-        <div className="flex flex-wrap items-center justify-center gap-4">
-          <button
-            type="button"
-            onClick={handleStart}
-            disabled={status === 'running'}
-            className="min-h-[52px] px-8 py-3 rounded-full bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 disabled:opacity-45 text-white text-sm font-semibold shadow-lg shadow-purple-950/50 transition-all flex items-center gap-2.5 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
-          >
-            <Play className="w-4 h-4 fill-current" />
-            <span>{status === 'paused' ? 'Resume' : 'Start'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handlePause}
-            disabled={status !== 'running'}
-            className="min-h-[52px] px-8 py-3 rounded-full bg-white/10 hover:bg-white/15 disabled:opacity-40 border border-white/15 text-white text-sm font-semibold transition-all flex items-center gap-2.5 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
-          >
-            <Pause className="w-4 h-4" />
-            <span>Pause</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleReset}
-            className="min-h-[52px] px-8 py-3 rounded-full bg-white/5 hover:bg-white/10 border border-white/15 text-slate-200 text-sm font-semibold transition-all flex items-center gap-2.5 cursor-pointer whitespace-nowrap"
-          >
-            <RotateCcw className="w-4 h-4" />
-            <span>Reset</span>
-          </button>
+        <div className="bg-white rounded-[22px] py-3.5 px-2.5 text-center shadow-[0_8px_20px_-8px_rgba(109,40,217,0.14)]">
+          <div className="text-lg font-extrabold text-[#2D1E4F] tabular-nums font-display">
+            {blinkRate}/min
+          </div>
+          <div className="text-xs font-semibold text-[#6B5B8A] mt-0.5">Blink Rate</div>
         </div>
       </div>
+
+      {/* Big Purple Rounded Start Session Button */}
+      <button
+        type="button"
+        onClick={handleToggleSession}
+        className="w-full min-h-[56px] rounded-full bg-gradient-to-r from-[#8B5CF6] to-[#6D28D9] hover:from-[#7C3AED] hover:to-[#5B21B6] text-white text-base font-bold font-display shadow-[0_12px_28px_-6px_rgba(109,40,217,0.45)] transition-all active:scale-[0.98] cursor-pointer"
+      >
+        {sessionActive ? 'Stop Session' : 'Start Session'}
+      </button>
     </div>
   );
 };

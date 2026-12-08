@@ -9,6 +9,8 @@ export interface ProjectFile {
 
 const rawModules = import.meta.glob(
   [
+    '/gradlew',
+    '/gradlew.bat',
     '/settings.gradle.kts',
     '/build.gradle.kts',
     '/gradle.properties',
@@ -38,6 +40,8 @@ function classifyCategory(filePath: string): ProjectFile['category'] {
     return 'cpp';
   }
   if (
+    filePath === 'gradlew' ||
+    filePath === 'gradlew.bat' ||
     filePath.endsWith('.kts') ||
     filePath.endsWith('.properties') ||
     filePath.endsWith('.yml') ||

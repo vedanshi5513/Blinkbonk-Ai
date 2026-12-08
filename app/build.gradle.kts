@@ -5,6 +5,7 @@ plugins {
 android {
     namespace = "com.neurofocus.ai"
     compileSdk = 35
+    ndkVersion = "27.0.12077973"
 
     defaultConfig {
         applicationId = "com.neurofocus.ai"
@@ -96,6 +97,8 @@ dependencies {
     annotationProcessor("androidx.room:room-compiler:$roomVersion")
 
     // DataStore Preferences (Java Rx3 bridge for settings & active planner state)
+    implementation("androidx.datastore:datastore-preferences:1.1.2")
+    implementation("androidx.datastore:datastore-rxjava3:1.1.2")
     implementation("androidx.datastore:datastore-preferences-rxjava3:1.1.2")
     implementation("io.reactivex.rxjava3:rxjava:3.1.9")
 

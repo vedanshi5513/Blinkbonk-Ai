@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Pause, Play, RotateCcw } from 'lucide-react';
+import { BlinkbonkMascot, type BlinkbonkGaze } from './BlinkbonkMascot';
 
 type BreakStatus = 'ready' | 'running' | 'paused';
 
@@ -39,6 +40,17 @@ export const EyeBreakView: React.FC = () => {
 
   const orbSize = elapsed < 5 ? 'w-16 h-16' : elapsed < 10 ? 'w-8 h-8' : 'w-12 h-12';
 
+  const bearGaze: BlinkbonkGaze =
+    elapsed >= 20
+      ? 'center'
+      : elapsed < 5
+        ? 'near'
+        : elapsed < 10
+          ? 'far'
+          : elapsed < 15
+            ? 'left'
+            : 'right';
+
   const handleStart = () => {
     if (elapsed >= 20) setElapsed(0);
     setStatus('running');
@@ -65,11 +77,19 @@ export const EyeBreakView: React.FC = () => {
       </div>
 
       <div className="rounded-3xl bg-gradient-to-b from-white/[0.06] to-white/[0.02] border border-white/10 p-8 flex flex-col items-center space-y-6">
-        <div className="text-center space-y-1">
-          <div className="text-4xl font-extrabold font-mono tabular-nums text-white">
-            {20 - elapsed}s
+        <div className="flex flex-col sm:flex-row items-center gap-6">
+          <BlinkbonkMascot
+            mood={status === 'paused' ? 'paused' : 'eyebreak'}
+            gazeDirection={bearGaze}
+            size="md"
+            showMessage={false}
+          />
+          <div className="text-center sm:text-left space-y-1">
+            <div className="text-4xl font-extrabold font-mono tabular-nums text-white">
+              {20 - elapsed}s
+            </div>
+            <div className="text-sm font-medium text-purple-300">{phaseText}</div>
           </div>
-          <div className="text-sm font-medium text-purple-300">{phaseText}</div>
         </div>
 
         <div className="relative w-full h-72 rounded-3xl bg-slate-950/80 border border-white/10 flex items-center justify-center overflow-hidden">

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Camera, Pause, Play, RotateCcw, ShieldCheck } from 'lucide-react';
 import { formatDurationClock, type FocusSessionRecord } from '../utils/signalMath';
+import { BlinkbonkMascot, type BlinkbonkMood } from './BlinkbonkMascot';
 
 interface FocusTrackerViewProps {
   onSaveSession: (record: FocusSessionRecord) => void;
@@ -178,6 +179,15 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({ onSaveSessio
         ? 'Paused'
         : 'Ready';
 
+  const bearMood: BlinkbonkMood =
+    status === 'paused'
+      ? 'paused'
+      : status === 'running'
+        ? focusPercent < 80
+          ? 'tired'
+          : 'focused'
+        : 'ready';
+
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       {/* Mode selector */}
@@ -250,42 +260,46 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({ onSaveSessio
       <div className="relative rounded-3xl bg-gradient-to-b from-white/[0.06] to-white/[0.02] border border-white/10 p-8 flex flex-col items-center justify-center text-center overflow-hidden">
         <div className="pointer-events-none absolute -top-24 w-80 h-80 rounded-full bg-gradient-to-tr from-purple-600/20 to-blue-600/20 blur-3xl" />
 
-        {/* Big Focus % Ring */}
-        <div className="relative w-44 h-44 flex items-center justify-center mb-5">
-          <svg className="w-44 h-44 -rotate-90" viewBox="0 0 180 180">
-            <defs>
-              <linearGradient id="focusRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#9333EA" />
-                <stop offset="100%" stopColor="#3B82F6" />
-              </linearGradient>
-            </defs>
-            <circle
-              cx="90"
-              cy="90"
-              r={ringRadius}
-              fill="none"
-              stroke="rgba(255,255,255,0.08)"
-              strokeWidth="12"
-            />
-            <circle
-              cx="90"
-              cy="90"
-              r={ringRadius}
-              fill="none"
-              stroke="url(#focusRingGrad)"
-              strokeWidth="12"
-              strokeLinecap="round"
-              strokeDasharray={ringCircumference}
-              strokeDashoffset={ringOffset}
-              className="transition-all duration-500"
-            />
-          </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-5xl sm:text-6xl font-extrabold font-mono tabular-nums tracking-tight text-white">
-              {focusPercent}%
-            </span>
-            <span className="text-xs font-medium text-slate-400 mt-1">Focus</span>
+        {/* Big Focus % Ring + Blinkbonk Companion */}
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-6 sm:gap-10 mb-5">
+          <div className="relative w-44 h-44 flex items-center justify-center shrink-0">
+            <svg className="w-44 h-44 -rotate-90" viewBox="0 0 180 180">
+              <defs>
+                <linearGradient id="focusRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#9333EA" />
+                  <stop offset="100%" stopColor="#3B82F6" />
+                </linearGradient>
+              </defs>
+              <circle
+                cx="90"
+                cy="90"
+                r={ringRadius}
+                fill="none"
+                stroke="rgba(255,255,255,0.08)"
+                strokeWidth="12"
+              />
+              <circle
+                cx="90"
+                cy="90"
+                r={ringRadius}
+                fill="none"
+                stroke="url(#focusRingGrad)"
+                strokeWidth="12"
+                strokeLinecap="round"
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={ringOffset}
+                className="transition-all duration-500"
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-5xl sm:text-6xl font-extrabold font-mono tabular-nums tracking-tight text-white">
+                {focusPercent}%
+              </span>
+              <span className="text-xs font-medium text-slate-400 mt-1">Focus</span>
+            </div>
           </div>
+
+          <BlinkbonkMascot mood={bearMood} size="lg" showMessage />
         </div>
 
         <div className="text-sm font-medium text-slate-300 mb-6">

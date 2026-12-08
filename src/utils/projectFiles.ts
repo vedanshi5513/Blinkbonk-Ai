@@ -74,7 +74,7 @@ export async function downloadAndroidProjectZip(): Promise<void> {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = 'NeuroFocus-AI-Android.zip';
+  anchor.download = 'Blinkbonk-AI-Android.zip';
   document.body.appendChild(anchor);
   anchor.click();
   document.body.removeChild(anchor);

@@ -152,7 +152,7 @@ public class SessionService extends LifecycleService {
         PendingIntent stopPi = PendingIntent.getService(this, 1, stopIntent, PendingIntent.FLAG_IMMUTABLE);
 
         return new NotificationCompat.Builder(this, CHANNEL_SESSION)
-                .setContentTitle("NeuroFocus AI")
+                .setContentTitle("Blinkbonk AI")
                 .setContentText(contentText)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setOngoing(true)
@@ -333,7 +333,7 @@ public class SessionService extends LifecycleService {
         if (nm == null) return;
         Notification n = new NotificationCompat.Builder(this, CHANNEL_ALERTS)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle("NeuroFocus Check-In")
+                .setContentTitle("Blinkbonk Check-In")
                 .setContentText(message)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)

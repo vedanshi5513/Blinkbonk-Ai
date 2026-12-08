@@ -71,7 +71,7 @@ public class MainActivity extends AppCompatActivity {
         root.setPadding(dp(20), dp(24), dp(20), dp(28));
 
         TextView title = new TextView(this);
-        title.setText("NeuroFocus AI");
+        title.setText("Blinkbonk AI");
         title.setTextSize(26f);
         title.setTextColor(Color.parseColor("#0F172A"));
         title.setTypeface(null, android.graphics.Typeface.BOLD);

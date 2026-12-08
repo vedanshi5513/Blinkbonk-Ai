@@ -98,7 +98,7 @@ public class FocusPillService extends Service {
                     } catch (IllegalArgumentException ignored) {
                     }
                 }
-                showAlertCard(type, msg != null ? msg : "Chhota break lein?");
+                showAlertCard(type, msg != null ? msg : "Take a short break?");
             } else if (ACTION_HIDE_ALERT.equals(action)) {
                 hideAlertCard();
             }
@@ -201,7 +201,7 @@ public class FocusPillService extends Service {
         expandedCard.setBackground(bg);
 
         cardTitle = new TextView(this);
-        cardTitle.setText("NeuroFocus Live");
+        cardTitle.setText("Blinkbonk Live");
         cardTitle.setTextColor(Color.WHITE);
         cardTitle.setTextSize(14f);
         cardTitle.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -218,7 +218,7 @@ public class FocusPillService extends Service {
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
 
         Button breakBtn = new Button(this);
-        breakBtn.setText("Break lein?");
+        breakBtn.setText("Take Break");
         breakBtn.setOnClickListener(v -> {
             hideExpandedCard();
             launchEyeYoga();

@@ -13,7 +13,7 @@ import com.neurofocus.ai.engine.FocusScoreEngine;
 
 /**
  * Floating overlay alert card rendered over any active app (YouTube/PDF).
- * Supports zero-touch air gestures ("Sir hilaao = Break · 2 baar blink = Snooze")
+ * Supports zero-touch air gestures ("Nod head = Break · Double blink = Snooze")
  * as well as one-tap Break, Snooze, and Dismiss actions.
  */
 public class OverlayAlertView extends LinearLayout {
@@ -53,7 +53,7 @@ public class OverlayAlertView extends LinearLayout {
         addView(messageView);
 
         gestureHintView = new TextView(context);
-        gestureHintView.setText("Sir hilaao = Break · 2 baar blink = Snooze");
+        gestureHintView.setText("Nod head = Break · Double blink = Snooze");
         gestureHintView.setTextColor(Color.parseColor("#93C5FD"));
         gestureHintView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         gestureHintView.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -93,7 +93,7 @@ public class OverlayAlertView extends LinearLayout {
             bg.setColor(Color.parseColor("#F20F172A"));
             bg.setStroke(dp(2), Color.parseColor("#F59E0B"));
         } else {
-            titleView.setText("NEUROFOCUS CHECK-IN");
+            titleView.setText("BLINKBONK CHECK-IN");
             bg.setColor(Color.parseColor("#F20F172A"));
             bg.setStroke(dp(2), Color.parseColor("#3B82F6"));
         }

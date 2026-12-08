@@ -64,12 +64,12 @@ public class OnboardingActivity extends AppCompatActivity {
 
         camBtn = addPermissionStep(root,
                 "1. Front Camera Permission",
-                "Kyun chahiye: Sirf blink rate aur head pose RAM me measure karne ke liye. Video kabhi save nahi hota.",
+                "Why needed: Measures blink rate and head posture in RAM only. Video is never saved.",
                 () -> cameraLauncher.launch(Manifest.permission.CAMERA));
 
         overlayBtn = addPermissionStep(root,
                 "2. Display Over Other Apps",
-                "Kyun chahiye: YouTube ya PDF ke upar chhota floating Focus Pill dikhane ke liye.",
+                "Why needed: Shows the compact floating Focus Pill over lectures or PDFs.",
                 () -> {
                     Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                             Uri.parse("package:" + getPackageName()));
@@ -78,7 +78,7 @@ public class OnboardingActivity extends AppCompatActivity {
 
         notifBtn = addPermissionStep(root,
                 "3. Notifications",
-                "Kyun chahiye: Persistent live focus score aur thakan alerts dikhane ke liye.",
+                "Why needed: Displays your live focus score and fatigue break reminders.",
                 () -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS);

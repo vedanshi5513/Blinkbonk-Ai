@@ -35,7 +35,7 @@ public final class ShareCardRenderer {
         if (!dir.exists() && !dir.mkdirs()) {
             throw new IOException("Unable to create share_cards cache directory");
         }
-        File outFile = new File(dir, "neurofocus_card_" + System.currentTimeMillis() + ".png");
+        File outFile = new File(dir, "blinkbonk_card_" + System.currentTimeMillis() + ".png");
         try (FileOutputStream fos = new FileOutputStream(outFile)) {
             bmp.compress(Bitmap.CompressFormat.PNG, 100, fos);
         } finally {
@@ -51,7 +51,7 @@ public final class ShareCardRenderer {
         Intent share = new Intent(Intent.ACTION_SEND);
         share.setType("image/png");
         share.putExtra(Intent.EXTRA_STREAM, uri);
-        share.putExtra(Intent.EXTRA_TEXT, "NeuroFocus AI · " + subject + " · Focus " + focusPercent + "%");
+        share.putExtra(Intent.EXTRA_TEXT, "Blinkbonk AI · " + subject + " · Focus " + focusPercent + "%");
         share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         return Intent.createChooser(share, "Share Focus Card");
     }
@@ -77,7 +77,7 @@ public final class ShareCardRenderer {
         titlePaint.setColor(Color.WHITE);
         titlePaint.setTextSize(64);
         titlePaint.setFakeBoldText(true);
-        c.drawText("NeuroFocus AI", 132, 320, titlePaint);
+        c.drawText("Blinkbonk AI", 132, 320, titlePaint);
 
         Paint subPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         subPaint.setColor(Color.parseColor("#94A3B8"));

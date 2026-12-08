@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "NeuroFocusAI"
+rootProject.name = "BlinkbonkAI"
 include(":app")

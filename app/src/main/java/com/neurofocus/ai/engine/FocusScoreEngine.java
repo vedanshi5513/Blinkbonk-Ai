@@ -155,7 +155,7 @@ public final class FocusScoreEngine {
             String msg = "";
             if ((nowMs - lastAlertFiredMs) >= 15_000L) {
                 type = AlertType.INTRUDER;
-                msg = "Intruder Alert: Screen ke paas " + faceCount + " faces dikhe!";
+                msg = "Multiple faces detected near your screen (" + faceCount + " faces).";
                 lastAlertFiredMs = nowMs;
                 alertCardActive = true;
             }
@@ -174,7 +174,7 @@ public final class FocusScoreEngine {
             String msg = "";
             if (missingTooLong && canFireAlert(nowMs)) {
                 type = AlertType.DISTRACTION;
-                msg = "Face 3s se missing hai — wapas lecture par dhyaan dein.";
+                msg = "No face detected for 3 seconds. Please return to your study session.";
                 lastAlertFiredMs = nowMs;
                 alertCardActive = true;
             }
@@ -199,7 +199,7 @@ public final class FocusScoreEngine {
             String msg = "";
             if (canFireAlert(nowMs)) {
                 type = AlertType.DISTRACTION;
-                msg = "Head distraction detected — screen par wapas aayein.";
+                msg = "Distraction detected. Please look back at your screen.";
                 lastAlertFiredMs = nowMs;
                 alertCardActive = true;
             }
@@ -238,12 +238,12 @@ public final class FocusScoreEngine {
             if (focusDropRatio >= dropThreshold || smoothedFatigue >= fatigueTrigger) {
                 int dropPct = Math.max(20, Math.round(focusDropRatio * 100f));
                 alertType = AlertType.FATIGUE_DROP;
-                alertMsg = "Aapka focus " + dropPct + "% kam ho gaya hai, " + currentBreakMinutes + " min break lein.";
+                alertMsg = "Your focus dropped by " + dropPct + "%. Take a " + currentBreakMinutes + "-minute break.";
                 lastAlertFiredMs = nowMs;
                 alertCardActive = true;
             } else if (highBrowStartMs > 0 && (nowMs - highBrowStartMs) >= BROW_HIGH_SUSTAIN_MS) {
                 alertType = AlertType.BROW_LOAD;
-                alertMsg = "Topic bhari lag raha hai, chhota break?";
+                alertMsg = "High mental strain detected. Would you like a short break?";
                 lastAlertFiredMs = nowMs;
                 highBrowStartMs = -1L;
                 alertCardActive = true;

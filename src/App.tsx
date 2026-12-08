@@ -18,7 +18,7 @@ import { CodeExplorer } from './components/CodeExplorer';
 import { downloadAndroidProjectZip, getProjectFiles } from './utils/projectFiles';
 import { soundFx } from './utils/soundFx';
 import { voiceCoach } from './utils/voiceCoach';
-import type { FocusMode, FocusSessionRecord, GoalPlannerState } from './utils/signalMath';
+import type { FocusMode, FocusSessionRecord, GoalPlannerState, TeddyCostume } from './utils/signalMath';
 
 type BottomTab = 'home' | 'stats' | 'settings';
 
@@ -27,6 +27,9 @@ const STORAGE_MUTED_KEY = 'blinkbonk_voice_muted_v1';
 const STORAGE_MODE_KEY = 'blinkbonk_mode_v1';
 const STORAGE_GOAL_KEY = 'blinkbonk_goal_v1';
 const STORAGE_XP_KEY = 'blinkbonk_xp_v1';
+const STORAGE_COINS_KEY = 'blinkbonk_coins_v1';
+const STORAGE_OWNED_COSTUMES_KEY = 'blinkbonk_owned_costumes_v1';
+const STORAGE_EQUIPPED_COSTUME_KEY = 'blinkbonk_equipped_costume_v1';
 
 export default function App() {
   const projectFiles = useMemo(() => getProjectFiles(), []);
@@ -78,6 +81,35 @@ export default function App() {
     }
   });
 
+  const [coins, setCoins] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_COINS_KEY);
+      if (raw === null) return 50;
+      const val = Number(raw);
+      return Number.isFinite(val) && val >= 0 ? val : 50;
+    } catch {
+      return 50;
+    }
+  });
+
+  const [ownedCostumes, setOwnedCostumes] = useState<TeddyCostume[]>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_OWNED_COSTUMES_KEY);
+      return raw ? (JSON.parse(raw) as TeddyCostume[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [equippedCostume, setEquippedCostume] = useState<TeddyCostume>(() => {
+    try {
+      const val = localStorage.getItem(STORAGE_EQUIPPED_COSTUME_KEY);
+      return val === 'sunglasses' || val === 'crown' || val === 'hoodie' ? val : 'none';
+    } catch {
+      return 'none';
+    }
+  });
+
   const [showCodeModal, setShowCodeModal] = useState(false);
   const [showEyeBreak, setShowEyeBreak] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -124,8 +156,46 @@ export default function App() {
     }
   }, [gameXp]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_COINS_KEY, String(coins));
+    } catch {
+      // ignore
+    }
+  }, [coins]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_OWNED_COSTUMES_KEY, JSON.stringify(ownedCostumes));
+    } catch {
+      // ignore
+    }
+  }, [ownedCostumes]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_EQUIPPED_COSTUME_KEY, equippedCostume);
+    } catch {
+      // ignore
+    }
+  }, [equippedCostume]);
+
   const handleSaveSession = (record: FocusSessionRecord) => {
     setHistory((prev) => [...prev, record]);
+  };
+
+  const handleSelectCostume = (costumeId: Exclude<TeddyCostume, 'none'>, price: number): boolean => {
+    if (ownedCostumes.includes(costumeId)) {
+      setEquippedCostume((prev) => (prev === costumeId ? 'none' : costumeId));
+      return true;
+    }
+    if (coins < price) {
+      return false;
+    }
+    setCoins((c) => Math.max(0, c - price));
+    setOwnedCostumes((prev) => [...prev, costumeId]);
+    setEquippedCostume(costumeId);
+    return true;
   };
 
   const handleDownloadZip = async () => {
@@ -138,7 +208,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#0D081D] to-[#160D33] text-white flex flex-col">
+    <div className="min-h-screen bg-gradient-to-b from-[#1A0B2E] to-[#0D081D] text-white flex flex-col">
       {/* Top Header */}
       <header className="w-full max-w-md mx-auto px-5 pt-4 pb-2 flex items-center justify-between gap-4">
         <button
@@ -214,7 +284,12 @@ export default function App() {
                 selectedMode={selectedMode}
                 voiceMuted={voiceMuted}
                 gameXp={gameXp}
+                coins={coins}
+                ownedCostumes={ownedCostumes}
+                equippedCostume={equippedCostume}
                 onAddXp={(delta) => setGameXp((x) => Math.max(0, x + delta))}
+                onAddCoins={(delta) => setCoins((c) => Math.max(0, c + delta))}
+                onSelectCostume={handleSelectCostume}
                 goalPlanner={goalPlanner}
                 onUpdateGoalPlanner={setGoalPlanner}
                 onSelectMode={setSelectedMode}
@@ -241,6 +316,10 @@ export default function App() {
 
                   <p className="text-sm text-purple-200/80 leading-relaxed">
                     100% Offline • No Video Saved • Local Processing. Stealth Floating Pill runs silently over YouTube, PDF, and Chrome.
+                  </p>
+
+                  <p className="text-xs font-semibold text-purple-300">
+                    Zero-Touch Controls: Head Nod = Snooze 5 min · Double Blink = Start Eye Break
                   </p>
 
                   <button
@@ -297,6 +376,9 @@ export default function App() {
                     onClick={() => {
                       setHistory([]);
                       setGameXp(0);
+                      setCoins(50);
+                      setOwnedCostumes([]);
+                      setEquippedCostume('none');
                       setGoalPlanner((g) => ({ ...g, completedMinutes: 0 }));
                     }}
                     className="w-full min-h-[46px] rounded-full bg-rose-950/90 text-rose-300 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"

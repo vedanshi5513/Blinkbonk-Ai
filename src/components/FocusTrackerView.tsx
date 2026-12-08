@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Coins,
   Droplets,
   Eye,
   Flame,
@@ -8,18 +9,21 @@ import {
   Minimize2,
   PartyPopper,
   ShieldCheck,
+  ShoppingBag,
   Sparkles,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { BlinkbonkMascot, type TeddyMood } from './BlinkbonkMascot';
 import { ConfettiBurst } from './ConfettiBurst';
-import type {
-  CognitiveLoadLevel,
-  EyeStrainLevel,
-  FocusMode,
-  FocusSessionRecord,
-  GoalPlannerState,
+import {
+  TEDDY_COSTUMES,
+  type CognitiveLoadLevel,
+  type EyeStrainLevel,
+  type FocusMode,
+  type FocusSessionRecord,
+  type GoalPlannerState,
+  type TeddyCostume,
 } from '../utils/signalMath';
 import { soundFx } from '../utils/soundFx';
 import { voiceCoach } from '../utils/voiceCoach';
@@ -29,7 +33,12 @@ interface FocusTrackerViewProps {
   selectedMode: FocusMode;
   voiceMuted: boolean;
   gameXp: number;
+  coins: number;
+  ownedCostumes: TeddyCostume[];
+  equippedCostume: TeddyCostume;
   onAddXp: (delta: number) => void;
+  onAddCoins: (delta: number) => void;
+  onSelectCostume: (costumeId: Exclude<TeddyCostume, 'none'>, price: number) => boolean;
   goalPlanner: GoalPlannerState;
   onUpdateGoalPlanner: (next: GoalPlannerState) => void;
   onSelectMode: (mode: FocusMode) => void;
@@ -48,7 +57,12 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
   selectedMode,
   voiceMuted,
   gameXp,
+  coins,
+  ownedCostumes,
+  equippedCostume,
   onAddXp,
+  onAddCoins,
+  onSelectCostume,
   goalPlanner,
   onUpdateGoalPlanner,
   onSelectMode,
@@ -58,8 +72,9 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
   const [sessionActive, setSessionActive] = useState(false);
   const [floatingStealth, setFloatingStealth] = useState(false);
   const [floatingExpanded, setFloatingExpanded] = useState(false);
-  const [partySummary, setPartySummary] = useState<{ avgFocus: number; blinks: number; xp: number } | null>(null);
+  const [partySummary, setPartySummary] = useState<{ avgFocus: number; blinks: number; xp: number; coins: number } | null>(null);
   const [confettiActive, setConfettiActive] = useState(false);
+  const [shopNotice, setShopNotice] = useState<string | null>(null);
 
   const [focusPercent, setFocusPercent] = useState(92);
   const [blinkRate, setBlinkRate] = useState(0);
@@ -70,7 +85,7 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
   const [teddyMood, setTeddyMood] = useState<TeddyMood>('happy');
   const [teddyQuote, setTeddyQuote] = useState<string>('Tap me for a High-Five! +5 XP');
   const [statusText, setStatusText] = useState<string>('Looking at screen...');
-  const [headlineText, setHeadlineText] = useState<string>('Wah! Tu to Topper hai!');
+  const [headlineText, setHeadlineText] = useState<string>("Wow! You're a Superstar!");
   const [eyeStrain, setEyeStrain] = useState<EyeStrainLevel>('Low');
   const [cognitiveLoad, setCognitiveLoad] = useState<CognitiveLoadLevel>('Low');
   const [fatigueWarning, setFatigueWarning] = useState(false);
@@ -98,8 +113,7 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
   const goodFocusStreakSecRef = useRef<number>(0);
   const lastPraiseSecRef = useRef<number>(-999);
   const pitchDownSecRef = useRef<number>(0);
-  const tightBrowSecRef = useRef<number>(0);
-  const lastBrowSpokenSecRef = useRef<number>(-999);
+  const lastLoadSpokenSecRef = useRef<number>(-999);
   const lastFatigueSpokenSecRef = useRef<number>(-999);
   const lastAngry10sSpokenSecRef = useRef<number>(-999);
   const lastDistractedSpokenSecRef = useRef<number>(-999);
@@ -107,9 +121,26 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
   const elapsedSecRef = useRef<number>(0);
   const focusSumRef = useRef<number>(0);
   const focusSamplesRef = useRef<number>(0);
+  const focusWindow30sRef = useRef<number[]>([]);
   const hasSeenFaceRef = useRef<boolean>(false);
   const focusRef = useRef<number>(92);
   focusRef.current = focusPercent;
+
+  const level = Math.max(1, Math.floor(gameXp / 100) + 1);
+  const xpIntoLevel = gameXp % 100;
+  const levelRank = level >= 5 ? 'Focus Legend' : level >= 3 ? 'Superstar' : 'Study Buddy';
+  const prevLevelRef = useRef<number>(level);
+
+  useEffect(() => {
+    if (level > prevLevelRef.current) {
+      setConfettiActive(true);
+      soundFx.playPartyFanfare();
+      setTeddyMood('party');
+      setTeddyQuote(`Level Up! Welcome to Level ${level}!`);
+      window.setTimeout(() => setConfettiActive(false), 3200);
+    }
+    prevLevelRef.current = level;
+  }, [level]);
 
   useEffect(() => {
     voiceCoach.setMuted(voiceMuted);
@@ -142,6 +173,16 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
     prevLumaRef.current = null;
   };
 
+  const smoothFocus30s = (instantSample: number): number => {
+    const buf = focusWindow30sRef.current;
+    buf.push(Math.max(20, Math.min(100, instantSample)));
+    if (buf.length > 30) {
+      buf.shift();
+    }
+    const avg = buf.reduce((acc, v) => acc + v, 0) / buf.length;
+    return Math.max(20, Math.min(100, Math.round(avg)));
+  };
+
   useEffect(() => {
     if (!sessionActive) {
       if (demoOverride) return;
@@ -149,10 +190,10 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
         setStatusText('Taking a break...');
         setHeadlineText('Sleepy stretch time!');
         setTeddyMood('yawning');
-        setTeddyQuote('Break time! Stretch and sip water!');
+        setTeddyQuote('Break time! Stretch and sip some water!');
       } else if (!partySummary) {
         setStatusText(selectedMode === 'STUDY' ? 'Ready in Study Mode' : 'Looking at screen...');
-        setHeadlineText('Wah! Tu to Topper hai!');
+        setHeadlineText("Wow! You're a Superstar!");
         setTeddyMood('happy');
         setTeddyQuote('Tap me for a High-Five! +5 XP');
       }
@@ -169,6 +210,10 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
       if (elapsed > 0 && elapsed % 10 === 0 && mode !== 'BREAK') {
         onAddXp(2 * (focusRef.current > 85 ? 2 : 1));
       }
+      // Award +5 Coins every 60s of active study/screen focus
+      if (elapsed > 0 && elapsed % 60 === 0 && mode !== 'BREAK') {
+        onAddCoins(5);
+      }
 
       if (demoOverrideRef.current) {
         return;
@@ -183,11 +228,10 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
       if (mode === 'BREAK') {
         distractionStartSecRef.current = null;
         pitchDownSecRef.current = 0;
-        tightBrowSecRef.current = 0;
         setStatusText('Taking a break...');
         setHeadlineText('Yawn... relax & recharge');
         setTeddyMood('yawning');
-        setTeddyQuote('Break time! Stretch and sip water!');
+        setTeddyQuote('Break time! Stretch and sip some water!');
         setEyeStrain('Low');
         setCognitiveLoad('Low');
         setFatigueWarning(false);
@@ -198,7 +242,6 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
 
       let facePresent = true;
       let headPitchDown = false;
-      let browTight = false;
 
       if (cameraReady && videoRef.current && videoRef.current.readyState >= 2) {
         if (!sampleCanvasRef.current) {
@@ -244,7 +287,6 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
               lastBlinkSecRef.current = elapsed;
             }
             headPitchDown = mode === 'STUDY' && motion >= 0.8 && motion <= 5.5 && bottomBright >= topBright * 0.92;
-            browTight = motion >= 1.5 && motion <= 3.0 && elapsed - lastBlinkSecRef.current >= 6;
           }
           prevLumaRef.current = luma;
         }
@@ -272,18 +314,18 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
       }
       setEyeStrain(nextStrain);
 
-      if (browTight) {
-        tightBrowSecRef.current += 1;
-      } else {
-        tightBrowSecRef.current = Math.max(0, tightBrowSecRef.current - 1);
+      // Simple Cognitive Load derived from blink rate + smoothed focus (no brow tension)
+      let nextCog: CognitiveLoadLevel = 'Low';
+      if (nextStrain === 'High' || (elapsed >= 20 && (rate < 8 || focusRef.current < 65))) {
+        nextCog = 'High';
+      } else if (nextStrain === 'Medium' || (elapsed >= 15 && (rate < 12 || focusRef.current < 78))) {
+        nextCog = 'Medium';
       }
-      const nextCog: CognitiveLoadLevel =
-        tightBrowSecRef.current >= 12 ? 'High' : tightBrowSecRef.current >= 5 ? 'Medium' : 'Low';
       setCognitiveLoad(nextCog);
 
-      if (tightBrowSecRef.current >= 20 && elapsed - lastBrowSpokenSecRef.current >= 120) {
-        lastBrowSpokenSecRef.current = elapsed;
-        voiceCoach.speakBrowLoadPrompt();
+      if (nextCog === 'High' && elapsed >= 25 && elapsed - lastLoadSpokenSecRef.current >= 120) {
+        lastLoadSpokenSecRef.current = elapsed;
+        voiceCoach.speakCognitiveLoadPrompt();
       }
 
       if (nextStrain === 'High' && blockMinutes > 15) {
@@ -312,18 +354,18 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
         return;
       }
 
-      // Notes Making (> 5s pitch down)
+      // Notes Making (> 5s pitch down) -> Always counts as FOCUSED
       if (headPitchDown && facePresent) {
         pitchDownSecRef.current += 1;
         distractionStartSecRef.current = null;
-        const steady = Math.max(focusRef.current, 91);
-        setFocusPercent(steady);
+        const smoothed = smoothFocus30s(94);
+        setFocusPercent(smoothed);
         setComboMultiplier((c) => Math.min(5, c + (elapsed % 15 === 0 ? 1 : 0)));
         setStatusText(pitchDownSecRef.current > 5 ? 'Writing Notes...' : 'Reading...');
-        setHeadlineText('Wah! Tu to Topper hai!');
+        setHeadlineText("Wow! You're a Superstar!");
         setTeddyMood('dancing');
-        setTeddyQuote('Wah! Tu to Topper hai!');
-        focusSumRef.current += steady;
+        setTeddyQuote("Wow! You're a Superstar!");
+        focusSumRef.current += smoothed;
         focusSamplesRef.current += 1;
         goodFocusStreakSecRef.current += 1;
         if (goodFocusStreakSecRef.current >= 120 && elapsed - lastPraiseSecRef.current >= 300) {
@@ -335,26 +377,30 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
         pitchDownSecRef.current = 0;
       }
 
-      // Looking Away: >10s Cute Angry Teddy + Voice AI; >30s Focus drop
+      // Looking Away: 10s Cute Angry Teddy + Voice AI; >30s Focus drop via 30s moving average
       if (!facePresent) {
         if (distractionStartSecRef.current === null) {
           distractionStartSecRef.current = elapsed;
         }
         const awaySec = elapsed - distractionStartSecRef.current;
         if (awaySec < 10) {
+          const smoothed = smoothFocus30s(focusRef.current);
+          setFocusPercent(smoothed);
           setStatusText('Looking away (grace)...');
           setHeadlineText('Stay with Teddy!');
           setTeddyMood('happy');
           setTeddyQuote('Where did you go? Look back!');
-          focusSumRef.current += focusRef.current;
+          focusSumRef.current += smoothed;
           focusSamplesRef.current += 1;
         } else if (awaySec < 30) {
           setComboMultiplier(1);
-          setStatusText('Oye! Wapas aa!');
-          setHeadlineText('Oye! Kaha dekh rahi hai?');
+          const smoothed = smoothFocus30s(Math.max(70, focusRef.current - 1));
+          setFocusPercent(smoothed);
+          setStatusText('Hey! Come back!');
+          setHeadlineText('Hey! Where are you looking?');
           setTeddyMood('angry');
-          setTeddyQuote('Oye! Kaha dekh rahi hai? Wapas aa!');
-          focusSumRef.current += focusRef.current;
+          setTeddyQuote('Hey! Where are you looking? Come back!');
+          focusSumRef.current += smoothed;
           focusSamplesRef.current += 1;
           if (elapsed - lastAngry10sSpokenSecRef.current >= 35) {
             lastAngry10sSpokenSecRef.current = elapsed;
@@ -364,13 +410,13 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
         } else {
           goodFocusStreakSecRef.current = 0;
           setComboMultiplier(1);
-          const dropped = Math.max(35, focusRef.current - 2);
-          setFocusPercent(dropped);
+          const smoothed = smoothFocus30s(42);
+          setFocusPercent(smoothed);
           setStatusText('Distracted...');
-          setHeadlineText('Oye! Kaha dekh rahi hai? Wapas aa!');
+          setHeadlineText('Hey! Where are you looking?');
           setTeddyMood('angry');
-          setTeddyQuote('Oye! Kaha dekh rahi hai? Wapas aa!');
-          focusSumRef.current += dropped;
+          setTeddyQuote('Hey! Where are you looking? Come back!');
+          focusSumRef.current += smoothed;
           focusSamplesRef.current += 1;
           if (elapsed - lastDistractedSpokenSecRef.current >= 60) {
             lastDistractedSpokenSecRef.current = elapsed;
@@ -381,29 +427,28 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
       }
 
       distractionStartSecRef.current = null;
-      const nextScore = Math.max(76, Math.min(98, Math.round(0.75 * focusRef.current + 0.25 * 94)));
+      const instantFocus = lowBlinkWarn ? 76 : 94;
+      const nextScore = smoothFocus30s(instantFocus);
       setFocusPercent(nextScore);
       setComboMultiplier(nextScore > 85 ? Math.min(5, Math.max(2, Math.floor(elapsed / 20) + 1)) : 1);
 
       if (lowBlinkWarn) {
         setStatusText('Blinks low · Eyes tired');
-        setHeadlineText('Aankhein dukh rahi hai?');
+        setHeadlineText('Your eyes look tired!');
         setTeddyMood('tired');
-        setTeddyQuote('Aankhein dukh rahi hai? Thoda paani pi le!');
+        setTeddyQuote('Your eyes look tired! Drink some water!');
       } else if (nextScore > 85) {
         setStatusText(
-          tightBrowSecRef.current >= 20
-            ? 'This topic looks tough! Take a small break'
-            : 'Looking at screen...'
+          nextCog === 'High' ? 'This topic looks tough! Take a small break' : 'Looking at screen...'
         );
-        setHeadlineText('Wah! Tu to Topper hai!');
+        setHeadlineText("Wow! You're a Superstar!");
         setTeddyMood('dancing');
-        setTeddyQuote('Wah! Tu to Topper hai!');
+        setTeddyQuote("Wow! You're a Superstar!");
       } else {
         setStatusText('Looking at screen...');
         setHeadlineText('Sleepy focus vibes...');
         setTeddyMood('yawning');
-        setTeddyQuote('Yawn... thoda stretch kar lete hain!');
+        setTeddyQuote("Yawn... let's stretch and blink!");
       }
 
       focusSumRef.current += nextScore;
@@ -421,7 +466,7 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
     }, 1000);
 
     return () => window.clearInterval(timer);
-  }, [sessionActive, cameraReady, selectedMode, blockMinutes, onTriggerEyeBreak, onAddXp, demoOverride, partySummary]);
+  }, [sessionActive, cameraReady, selectedMode, blockMinutes, onTriggerEyeBreak, onAddXp, onAddCoins, demoOverride, partySummary]);
 
   const startSessionFlow = async (goFloating: boolean) => {
     elapsedSecRef.current = 0;
@@ -431,14 +476,14 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
     goodFocusStreakSecRef.current = 0;
     lastPraiseSecRef.current = -999;
     pitchDownSecRef.current = 0;
-    tightBrowSecRef.current = 0;
-    lastBrowSpokenSecRef.current = -999;
+    lastLoadSpokenSecRef.current = -999;
     lastFatigueSpokenSecRef.current = -999;
     lastAngry10sSpokenSecRef.current = -999;
     lastDistractedSpokenSecRef.current = -999;
     distractionStartSecRef.current = null;
     focusSumRef.current = 0;
     focusSamplesRef.current = 0;
+    focusWindow30sRef.current = [92, 92, 92];
     hasSeenFaceRef.current = false;
 
     setDemoOverride(null);
@@ -455,8 +500,8 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
     setBlockMinutes(25);
     setBreakMinutes(5);
     setTeddyMood('dancing');
-    setTeddyQuote('Wah! Tu to Topper hai!');
-    setHeadlineText('Wah! Tu to Topper hai!');
+    setTeddyQuote("Wow! You're a Superstar!");
+    setHeadlineText("Wow! You're a Superstar!");
     setSessionActive(true);
     if (goFloating) setFloatingStealth(true);
 
@@ -488,7 +533,9 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
         : focusPercent;
 
     const earnedXp = 50 + Math.round(avg * 0.25);
+    const earnedCoins = 25;
     onAddXp(earnedXp);
+    onAddCoins(earnedCoins);
     soundFx.playPartyFanfare();
     voiceCoach.speakSessionSummary(avg, finalBlinks);
 
@@ -522,29 +569,29 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
     setFloatingExpanded(false);
     setComboMultiplier(1);
     setTeddyMood('party');
-    setTeddyQuote('Party time! Wah, super session!');
-    setHeadlineText('Party time!');
+    setTeddyQuote('Party time! You did it!');
+    setHeadlineText('Party time! You did it!');
     setStatusText('Session complete!');
-    setPartySummary({ avgFocus: avg, blinks: finalBlinks, xp: earnedXp });
+    setPartySummary({ avgFocus: avg, blinks: finalBlinks, xp: earnedXp, coins: earnedCoins });
     setConfettiActive(true);
     window.setTimeout(() => setConfettiActive(false), 3200);
   };
 
   // Interactive demo triggers so users can play with every Teddy reaction immediately
-  const triggerDemoReaction = (kind: 'topper' | 'sleepy' | 'angry' | 'tired' | 'party') => {
+  const triggerDemoReaction = (kind: 'superstar' | 'sleepy' | 'angry' | 'tired' | 'party') => {
     setPartySummary(null);
-    if (kind === 'topper') {
+    if (kind === 'superstar') {
       setDemoOverride('dancing');
       setFocusPercent(95);
       setComboMultiplier(4);
       setEyeStrain('Low');
       setFatigueWarning(false);
       setTeddyMood('dancing');
-      setTeddyQuote('Wah! Tu to Topper hai!');
-      setHeadlineText('Wah! Tu to Topper hai!');
+      setTeddyQuote("Wow! You're a Superstar!");
+      setHeadlineText("Wow! You're a Superstar!");
       setStatusText('High Focus >85% · Dancing!');
       soundFx.playPop();
-      voiceCoach.speakTopperPraise();
+      voiceCoach.speakSuperstarPraise();
     } else if (kind === 'sleepy') {
       setDemoOverride('yawning');
       setFocusPercent(74);
@@ -552,7 +599,7 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
       setEyeStrain('Medium');
       setFatigueWarning(false);
       setTeddyMood('yawning');
-      setTeddyQuote('Yawn... thoda stretch kar lete hain!');
+      setTeddyQuote("Yawn... let's stretch and blink!");
       setHeadlineText('Sleepy focus vibes...');
       setStatusText('Focus Medium · Yawning');
     } else if (kind === 'angry') {
@@ -560,8 +607,8 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
       setFocusPercent(79);
       setComboMultiplier(1);
       setTeddyMood('angry');
-      setTeddyQuote('Oye! Kaha dekh rahi hai? Wapas aa!');
-      setHeadlineText('Oye! Kaha dekh rahi hai?');
+      setTeddyQuote('Hey! Where are you looking? Come back!');
+      setHeadlineText('Hey! Where are you looking?');
       setStatusText('Looked away >10s!');
       soundFx.playAlertBoop();
       voiceCoach.speakLookAwayAngry10s();
@@ -570,19 +617,20 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
       setEyeStrain('High');
       setFatigueWarning(true);
       setTeddyMood('tired');
-      setTeddyQuote('Aankhein dukh rahi hai? Thoda paani pi le!');
-      setHeadlineText('Aankhein dukh rahi hai?');
+      setTeddyQuote('Your eyes look tired! Drink some water!');
+      setHeadlineText('Your eyes look tired!');
       setStatusText('Low blink rate · Hydrate!');
       soundFx.playAlertBoop();
       voiceCoach.speakWaterEyeReminder();
     } else {
       setDemoOverride('party');
       setTeddyMood('party');
-      setTeddyQuote('Party time! Wah, super session!');
-      setHeadlineText('Party time!');
+      setTeddyQuote('Party time! You did it!');
+      setHeadlineText('Party time! You did it!');
       setStatusText('Confetti Celebration!');
-      setPartySummary({ avgFocus: focusPercent, blinks: Math.max(totalBlinks, 24), xp: 50 });
+      setPartySummary({ avgFocus: focusPercent, blinks: Math.max(totalBlinks, 24), xp: 50, coins: 25 });
       onAddXp(50);
+      onAddCoins(25);
       soundFx.playPartyFanfare();
       voiceCoach.speakSessionSummary(focusPercent, Math.max(totalBlinks, 24));
       setConfettiActive(true);
@@ -593,7 +641,8 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
   const handleTapTeddy = () => {
     soundFx.playPop();
     onAddXp(5);
-    setTeddyQuote('Hehe! High-five! +5 XP!');
+    onAddCoins(2);
+    setTeddyQuote('Hehe! High-five! +5 XP & +2 Coins!');
     if (!sessionActive && demoOverride) {
       setDemoOverride(null);
     }
@@ -602,12 +651,13 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
   const handleDrinkWaterBoost = () => {
     soundFx.playPop();
     onAddXp(15);
+    onAddCoins(5);
     setDemoOverride(null);
     setFatigueWarning(false);
     setEyeStrain('Low');
     setTeddyMood('dancing');
-    setTeddyQuote('Yay! Fresh eyes! Wah, Topper!');
-    setHeadlineText('Wah! Tu to Topper hai!');
+    setTeddyQuote("Yay! Fresh eyes! You're a Superstar!");
+    setHeadlineText("Wow! You're a Superstar!");
   };
 
   const triggerIntruderDemo = () => {
@@ -615,7 +665,7 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
       const next = !prev;
       if (next) {
         setTeddyMood('angry');
-        setTeddyQuote('Oye! Someone is peeking behind you!');
+        setTeddyQuote('Hey! Someone is peeking behind you!');
         soundFx.playAlertBoop();
         voiceCoach.speakIntruderAlert();
       } else {
@@ -625,9 +675,20 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
     });
   };
 
-  const level = Math.max(1, Math.floor(gameXp / 100) + 1);
-  const xpIntoLevel = gameXp % 100;
-  const levelRank = level >= 5 ? 'Focus Legend' : level >= 3 ? 'Topper' : 'Study Buddy';
+  const handleShopPurchase = (id: Exclude<TeddyCostume, 'none'>, name: string, price: number) => {
+    const owned = ownedCostumes.includes(id);
+    const ok = onSelectCostume(id, price);
+    if (!ok) {
+      setShopNotice(`Need ${price} Coins! Keep studying to earn more.`);
+    } else if (!owned) {
+      soundFx.playPop();
+      setShopNotice(`Unlocked & equipped ${name}!`);
+    } else {
+      soundFx.playPop();
+      setShopNotice(equippedCostume === id ? `Took off ${name}.` : `Wearing ${name}!`);
+    }
+    window.setTimeout(() => setShopNotice(null), 2400);
+  };
 
   const radius = 88;
   const circumference = 2 * Math.PI * radius;
@@ -657,7 +718,7 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
               type="button"
               onClick={() => setFloatingExpanded((e) => !e)}
               onDoubleClick={() => setFloatingStealth(false)}
-              className="px-4 py-2 rounded-full bg-[#1A1133]/95 border border-[#8B5CF6] shadow-[0_8px_24px_rgba(139,92,246,0.4)] flex items-center gap-2 cursor-pointer"
+              className="px-4 py-2 rounded-full bg-[#1A0B2E]/95 border border-[#8B5CF6] shadow-[0_8px_24px_rgba(139,92,246,0.4)] flex items-center gap-2 cursor-pointer"
             >
               <span
                 className={`w-2.5 h-2.5 rounded-full ${
@@ -678,6 +739,9 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
                   <span className="text-[10px] font-semibold text-purple-300">{teddyMood}</span>
                 </div>
                 <p className="text-xs text-purple-200 font-semibold">“{teddyQuote}”</p>
+                <p className="text-[10px] font-semibold text-purple-300/80">
+                  Head Nod = Snooze 5m · Double Blink = Break
+                </p>
                 <div className="grid grid-cols-3 gap-1.5">
                   <button
                     type="button"
@@ -773,7 +837,7 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
       {(fatigueWarning || teddyMood === 'tired') && !intruderAlert && (
         <div className="rounded-2xl bg-amber-950/90 border border-amber-500/70 px-4 py-2 flex items-center justify-between gap-2">
           <span className="text-xs font-bold text-amber-200">
-            Aankhein dukh rahi hai? Thoda paani pi le!
+            Your eyes look tired! Drink some water!
           </span>
           <button
             type="button"
@@ -792,10 +856,10 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-amber-300 font-extrabold text-sm font-display">
               <PartyPopper className="w-4 h-4 shrink-0" />
-              <span>Party time! Session Complete!</span>
+              <span>Party time! You did it!</span>
             </div>
             <span className="text-xs font-extrabold text-emerald-300 tabular-nums">
-              +{partySummary.xp} XP
+              +{partySummary.xp} XP · +{partySummary.coins} Coins
             </span>
           </div>
           <div className="text-xs text-purple-100 tabular-nums">
@@ -815,7 +879,7 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
         </div>
       )}
 
-      {/* Game HUD Strip (Level, XP bar, Combo Multiplier) */}
+      {/* Game HUD Strip (Level, XP bar, Coins, Combo Multiplier) */}
       <div className="bg-[#1B1236] border border-[#33245E] rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3">
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between text-xs font-bold font-display">
@@ -831,9 +895,15 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
             />
           </div>
         </div>
-        <div className="flex items-center gap-1 text-xs font-extrabold text-pink-300 font-display whitespace-nowrap shrink-0 tabular-nums">
-          <Flame className="w-4 h-4 text-amber-400" />
-          <span>{comboMultiplier}x Combo</span>
+        <div className="flex items-center gap-2.5 text-xs font-extrabold font-display whitespace-nowrap shrink-0 tabular-nums">
+          <span className="flex items-center gap-1 text-amber-300">
+            <Coins className="w-3.5 h-3.5" />
+            <span>{coins}</span>
+          </span>
+          <span className="flex items-center gap-1 text-pink-300">
+            <Flame className="w-3.5 h-3.5 text-amber-400" />
+            <span>{comboMultiplier}x</span>
+          </span>
         </div>
       </div>
 
@@ -880,7 +950,7 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
 
       {/* Main Game Stage: Alive Teddy + Speech Bubble + Focus Ring */}
       <div className="bg-[#1B1236] border border-[#33245E] rounded-[30px] px-5 py-4 shadow-[0_18px_42px_-12px_rgba(124,58,237,0.38)] flex flex-col items-center text-center">
-        {/* Teddy's Live Funny Speech Bubble */}
+        {/* Teddy's Live Speech Bubble */}
         <div className="relative bg-[#3B2870] border border-[#A855F7] rounded-2xl px-4 py-2 mb-2 max-w-[290px]">
           <p className="text-xs font-extrabold text-white font-display leading-snug">
             “{teddyQuote}”
@@ -923,6 +993,7 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
           <div className="absolute inset-0 flex items-center justify-center">
             <BlinkbonkMascot
               mood={teddyMood}
+              costume={equippedCostume}
               winking={!waitingForFace && !distracted && !intruderAlert}
               sizeClass="w-32 h-32"
               onTap={handleTapTeddy}
@@ -937,7 +1008,7 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
         </div>
 
         <p className="text-xs text-slate-400 font-medium tabular-nums">
-          Blinks: {totalBlinks} · Tap Teddy to High-Five (+5 XP)
+          Blinks: {totalBlinks} · Tap Teddy to High-Five (+5 XP · +2 Coins)
         </p>
 
         {/* Unboxed Eye Strain & Cognitive Load Metadata */}
@@ -956,7 +1027,7 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
           <div className="flex flex-wrap items-center justify-center gap-1.5">
             {(
               [
-                ['topper', 'Topper >85%'],
+                ['superstar', 'Superstar >85%'],
                 ['sleepy', 'Sleepy'],
                 ['angry', '10s Away'],
                 ['tired', 'Low Blink'],
@@ -1066,6 +1137,44 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
               {hrs}h
             </button>
           ))}
+        </div>
+      </div>
+
+      {/* Teddy Shop Card */}
+      <div className="bg-[#1B1236] border border-[#33245E] rounded-[24px] p-4 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-xs font-extrabold text-white font-display">
+            <ShoppingBag className="w-3.5 h-3.5 text-[#C084FC]" />
+            <span>Teddy Shop · Dress Up Blinkbonk</span>
+          </div>
+          <span className="text-xs font-bold text-amber-300 tabular-nums">{coins} Coins</span>
+        </div>
+
+        {shopNotice && (
+          <div className="text-[11px] font-bold text-emerald-300">{shopNotice}</div>
+        )}
+
+        <div className="grid grid-cols-3 gap-1.5">
+          {TEDDY_COSTUMES.map((item) => {
+            const owned = ownedCostumes.includes(item.id);
+            const equipped = equippedCostume === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleShopPurchase(item.id, item.name, item.price)}
+                className={`py-2 px-2 rounded-full text-[11px] font-bold cursor-pointer transition-colors ${
+                  equipped
+                    ? 'bg-[#7C3AED] text-white shadow-md'
+                    : owned
+                    ? 'bg-[#2E2057] text-purple-100'
+                    : 'bg-[#251948] text-purple-300 hover:bg-[#33245E]'
+                }`}
+              >
+                {equipped ? `${item.name} ✓` : owned ? `Wear ${item.name}` : `${item.name} · ${item.price}c`}
+              </button>
+            );
+          })}
         </div>
       </div>
 

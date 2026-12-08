@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Award, Download, Flame, Sparkles, Star, Trash2 } from 'lucide-react';
+import { Award, Clock, Download, Flame, Sparkles, Star, Trash2 } from 'lucide-react';
 import {
   badgeForStreak,
   buildSevenDayDemoHistory,
+  computeGoldenHour,
   computeStreakDays,
   formatDurationClock,
   type FocusSessionRecord,
@@ -23,6 +24,7 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
 
   const streakDays = computeStreakDays(history);
   const badge = badgeForStreak(streakDays);
+  const goldenHour = computeGoldenHour(history);
 
   const today = new Date();
   const todaySessions = history.filter((s) => {
@@ -54,27 +56,27 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.fillStyle = '#0D081D';
+    ctx.fillStyle = '#1A0B2E';
     ctx.fillRect(0, 0, 1080, 1920);
 
-    ctx.fillStyle = '#1B1236';
+    ctx.fillStyle = '#241442';
     ctx.beginPath();
-    ctx.roundRect(72, 180, 936, 1520, 64);
+    ctx.roundRect(72, 160, 936, 1580, 64);
     ctx.fill();
 
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '700 68px "Fredoka", sans-serif';
-    ctx.fillText('Blinkbonk AI', 132, 320);
+    ctx.fillText('Blinkbonk AI', 132, 300);
 
     ctx.fillStyle = '#C4B5FD';
     ctx.font = '600 38px "Nunito", sans-serif';
-    ctx.fillText(`Daily Report · ${badge}`, 132, 386);
+    ctx.fillText(`Daily Report · ${badge}`, 132, 366);
 
     const cx = 540;
-    const cy = 740;
-    const r = 210;
+    const cy = 700;
+    const r = 205;
     ctx.lineWidth = 40;
-    ctx.strokeStyle = '#2E2057';
+    ctx.strokeStyle = '#3B2870';
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.stroke();
@@ -87,7 +89,7 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
 
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'center';
-    ctx.font = '800 128px "Nunito", sans-serif';
+    ctx.font = '800 124px "Nunito", sans-serif';
     ctx.fillText(`${avgFocus}%`, cx, cy + 40);
 
     ctx.fillStyle = '#C4B5FD';
@@ -98,25 +100,25 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
     const rows = [
       ['TOTAL FOCUS TIME', `${Math.round(totalSeconds / 60)} mins`],
       ['BEST SESSION', bestSession ? `${bestSession.avgFocus}% · ${bestSession.subject}` : '--'],
-      ['SESSIONS SAVED', `${history.length}`],
+      ['FOCUS DNA GOLDEN HOUR', goldenHour ? `${goldenHour.hourLabel} (${goldenHour.avgFocus}%)` : '--'],
     ];
     rows.forEach(([label, val], idx) => {
-      const y = 1140 + idx * 165;
+      const y = 1090 + idx * 170;
       ctx.fillStyle = '#C4B5FD';
-      ctx.font = '700 32px "Nunito", sans-serif';
+      ctx.font = '700 30px "Nunito", sans-serif';
       ctx.fillText(label, 132, y);
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = '800 54px "Fredoka", sans-serif';
-      ctx.fillText(val, 132, y + 62);
+      ctx.font = '800 48px "Fredoka", sans-serif';
+      ctx.fillText(val, 132, y + 60);
     });
 
     const url = canvas.toDataURL('image/png');
     const a = document.createElement('a');
     a.href = url;
-    a.download = `blinkbonk-daily-report-${avgFocus}pct.png`;
+    a.download = `blinkbonk-share-card-${avgFocus}pct.png`;
     a.click();
-    setNotice('Daily report saved as PNG.');
-    window.setTimeout(() => setNotice(null), 2600);
+    setNotice('Share card saved! Ready for Instagram & WhatsApp.');
+    window.setTimeout(() => setNotice(null), 3000);
   };
 
   return (
@@ -150,6 +152,23 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
               ? 'Star Badge (3d+)'
               : 'Starter'}
           </span>
+        </div>
+      </div>
+
+      {/* Focus DNA Golden Hours Callout */}
+      <div className="bg-[#1B1236] border border-[#33245E] rounded-[24px] px-5 py-3.5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-[#251948] flex items-center justify-center text-amber-300 shrink-0">
+            <Clock className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="text-xs font-bold text-amber-300 font-display">Focus DNA · Golden Hours</div>
+            <div className="text-sm font-extrabold text-white font-display">
+              {goldenHour
+                ? `${goldenHour.hourLabel} (${goldenHour.avgFocus}% peak)`
+                : 'Complete a session to unlock your peak hour'}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -218,7 +237,7 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
             className="w-full min-h-[46px] rounded-full bg-gradient-to-r from-[#8B5CF6] to-[#6D28D9] text-white text-sm font-bold font-display flex items-center justify-center gap-2 cursor-pointer shadow-md"
           >
             <Download className="w-4 h-4" />
-            <span>Share Daily Report</span>
+            <span>Share Card (Instagram / WhatsApp)</span>
           </button>
 
           <button

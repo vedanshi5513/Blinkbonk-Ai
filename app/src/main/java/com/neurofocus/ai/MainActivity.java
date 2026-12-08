@@ -91,6 +91,9 @@ public class MainActivity extends AppCompatActivity {
     private String liveTeddyMood = "HAPPY";
     private String liveTeddyQuote = "Tap me! Ready to study & play!";
     private int gameXp = 0;
+    private int coins = 50;
+    private String ownedCostumes = "NONE";
+    private String equippedCostume = "NONE";
     private int focusCombo = 1;
     private int totalSessions = 0;
 
@@ -111,6 +114,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView goalBlockBadge;
     private LinearLayout subjectChipsRow;
     private LinearLayout hoursChipsRow;
+    private LinearLayout shopChipsRow;
 
     private TextView modeStudyBtn;
     private TextView modeScreenBtn;
@@ -136,6 +140,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView badgePillText;
     private TextView dailyTotalFocusTimeText;
     private TextView dailyBestSessionText;
+    private TextView goldenHoursText;
     private BarChartView statsBarChart;
     private LinearLayout historyListContainer;
 
@@ -213,8 +218,18 @@ public class MainActivity extends AppCompatActivity {
                 focusCombo = 1;
                 if (confettiView != null) confettiView.burst();
                 dbExecutor.execute(() -> {
+                    int prevLevel = Math.max(1, (gameXp / 100) + 1);
                     gameXp = settingsStore.addGameXp(50);
-                    runOnUiThread(() -> updateGameHudUi());
+                    coins = settingsStore.addCoins(25);
+                    int nextLevel = Math.max(1, (gameXp / 100) + 1);
+                    runOnUiThread(() -> {
+                        if (nextLevel > prevLevel) {
+                            liveTeddyQuote = "Level Up! Welcome to Level " + nextLevel + "!";
+                            if (teddyBubbleText != null) teddyBubbleText.setText(liveTeddyQuote);
+                            if (confettiView != null) confettiView.burst();
+                        }
+                        updateGameHudUi();
+                    });
                 });
             }
 
@@ -232,6 +247,9 @@ public class MainActivity extends AppCompatActivity {
         selectedMode = settingsStore.getFocusMode();
         voiceMuted = settingsStore.isVoiceMuted();
         gameXp = settingsStore.getGameXp();
+        coins = settingsStore.getCoins();
+        ownedCostumes = settingsStore.getOwnedCostumes();
+        equippedCostume = settingsStore.getEquippedCostume();
 
         SettingsStore.PlannerSnapshot snap = settingsStore.loadPlannerState();
         goalSubject = snap.subject != null && !snap.subject.isEmpty() ? snap.subject : "Physics";
@@ -241,9 +259,13 @@ public class MainActivity extends AppCompatActivity {
         breakMinutes = snap.breakMinutes;
 
         buildRootLayout();
+        if (heroBearView != null) {
+            heroBearView.setCostumeById(equippedCostume);
+        }
         switchTab(TAB_HOME);
         updateModeButtonsUi();
         updateGoalPlannerUi();
+        updateTeddyShopUi();
         updateGameHudUi();
         updateVoiceToggleUi();
     }
@@ -274,7 +296,7 @@ public class MainActivity extends AppCompatActivity {
         root.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bgGrad = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.parseColor("#0D081D"), Color.parseColor("#160D33")}
+                new int[]{Color.parseColor("#1A0B2E"), Color.parseColor("#0D081D")}
         );
         root.setBackground(bgGrad);
 
@@ -392,7 +414,7 @@ public class MainActivity extends AppCompatActivity {
         warnBg.setStroke(dp(1), Color.parseColor("#F59E0B"));
         fatigueBanner.setBackground(warnBg);
         TextView warnTv = new TextView(this);
-        warnTv.setText("Fatigue Warning · Take a 5 min break");
+        warnTv.setText("Your eyes look tired! Drink some water!");
         warnTv.setTextColor(Color.parseColor("#FEF3C7"));
         warnTv.setTextSize(12f);
         warnTv.setTypeface(Typeface.create("sans-serif-rounded", Typeface.BOLD));
@@ -516,9 +538,17 @@ public class MainActivity extends AppCompatActivity {
         heroBearView.setOnClickListener(v -> {
             heroBearView.triggerTapReaction();
             dbExecutor.execute(() -> {
+                int prevLevel = Math.max(1, (gameXp / 100) + 1);
                 gameXp = settingsStore.addGameXp(5);
+                coins = settingsStore.addCoins(2);
+                int nextLevel = Math.max(1, (gameXp / 100) + 1);
                 runOnUiThread(() -> {
-                    liveTeddyQuote = "Hehe! High-five! +5 XP!";
+                    if (nextLevel > prevLevel) {
+                        liveTeddyQuote = "Level Up! Welcome to Level " + nextLevel + "!";
+                        if (confettiView != null) confettiView.burst();
+                    } else {
+                        liveTeddyQuote = "Hehe! High-five! +5 XP & +2 Coins!";
+                    }
                     updateGameHudUi();
                     if (teddyBubbleText != null) teddyBubbleText.setText(liveTeddyQuote);
                 });
@@ -596,6 +626,9 @@ public class MainActivity extends AppCompatActivity {
 
         // AI Adaptive Study Goal Planner Card
         col.addView(buildGoalPlannerCard());
+
+        // Teddy Shop Card (Sunglasses / Crown / Hoodie costumes with coins)
+        col.addView(buildTeddyShopCard());
 
         // Dual Action CTA Row: Start Session + Start Floating
         LinearLayout ctaRow = new LinearLayout(this);
@@ -732,6 +765,105 @@ public class MainActivity extends AppCompatActivity {
         cardLp.topMargin = dp(12);
         card.setLayoutParams(cardLp);
         return card;
+    }
+
+    private View buildTeddyShopCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(14), dp(16), dp(14));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(22));
+        bg.setColor(Color.parseColor("#1B1236"));
+        bg.setStroke(dp(1), Color.parseColor("#33245E"));
+        card.setBackground(bg);
+
+        TextView title = new TextView(this);
+        title.setText("Teddy Shop · Dress Up Blinkbonk");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(13f);
+        title.setTypeface(Typeface.create("sans-serif-rounded", Typeface.BOLD));
+        card.addView(title);
+
+        shopChipsRow = new LinearLayout(this);
+        shopChipsRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rowLp.topMargin = dp(8);
+
+        String[][] catalog = {
+                {"SUNGLASSES", "Sunglasses", "30"},
+                {"CROWN", "Crown", "50"},
+                {"HOODIE", "Hoodie", "40"}
+        };
+
+        for (int i = 0; i < catalog.length; i++) {
+            final String id = catalog[i][0];
+            final String name = catalog[i][1];
+            final int price = Integer.parseInt(catalog[i][2]);
+            TextView chip = createPlannerChip(name + " · " + price + "c", () -> handleShopClick(id, name, price));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) lp.leftMargin = dp(6);
+            shopChipsRow.addView(chip, lp);
+        }
+        card.addView(shopChipsRow, rowLp);
+
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cardLp.topMargin = dp(12);
+        card.setLayoutParams(cardLp);
+        return card;
+    }
+
+    private void handleShopClick(String id, String name, int price) {
+        if (ownedCostumes != null && ownedCostumes.contains(id)) {
+            equippedCostume = id.equals(equippedCostume) ? "NONE" : id;
+            dbExecutor.execute(() -> settingsStore.setEquippedCostume(equippedCostume));
+            if (heroBearView != null) heroBearView.setCostumeById(equippedCostume);
+            updateTeddyShopUi();
+            return;
+        }
+        if (coins < price) {
+            Toast.makeText(this, "Need " + price + " coins! Earn coins by focusing.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        dbExecutor.execute(() -> {
+            coins = settingsStore.addCoins(-price);
+            settingsStore.unlockCostume(id);
+            settingsStore.setEquippedCostume(id);
+            ownedCostumes = settingsStore.getOwnedCostumes();
+            equippedCostume = id;
+            runOnUiThread(() -> {
+                if (heroBearView != null) heroBearView.setCostumeById(equippedCostume);
+                updateTeddyShopUi();
+                updateGameHudUi();
+                Toast.makeText(this, "Unlocked " + name + "!", Toast.LENGTH_SHORT).show();
+            });
+        });
+    }
+
+    private void updateTeddyShopUi() {
+        if (shopChipsRow == null) return;
+        String[][] catalog = {
+                {"SUNGLASSES", "Sunglasses", "30"},
+                {"CROWN", "Crown", "50"},
+                {"HOODIE", "Hoodie", "40"}
+        };
+        for (int i = 0; i < shopChipsRow.getChildCount() && i < catalog.length; i++) {
+            String id = catalog[i][0];
+            String name = catalog[i][1];
+            String price = catalog[i][2];
+            TextView tv = (TextView) shopChipsRow.getChildAt(i);
+            boolean owned = ownedCostumes != null && ownedCostumes.contains(id);
+            boolean equipped = id.equals(equippedCostume);
+            if (equipped) {
+                tv.setText(name + " ✓");
+            } else if (owned) {
+                tv.setText("Wear " + name);
+            } else {
+                tv.setText(name + " · " + price + "c");
+            }
+            stylePlannerChip(tv, equipped);
+        }
     }
 
     private TextView createPlannerChip(String text, Runnable onClick) {
@@ -943,11 +1075,19 @@ public class MainActivity extends AppCompatActivity {
         reportCard.addView(statsBarChart, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(185)));
 
-        TextView shareBtn = createRoundedButton("Share Daily Report", "#7C3AED", Color.WHITE);
+        goldenHoursText = new TextView(this);
+        goldenHoursText.setText("Focus DNA Golden Hour: Complete a session to unlock");
+        goldenHoursText.setTextSize(12f);
+        goldenHoursText.setTextColor(Color.parseColor("#FDE68A"));
+        goldenHoursText.setTypeface(Typeface.create("sans-serif-rounded", Typeface.BOLD));
+        goldenHoursText.setPadding(0, dp(10), 0, dp(2));
+        reportCard.addView(goldenHoursText);
+
+        TextView shareBtn = createRoundedButton("Share Card (Instagram / WhatsApp)", "#7C3AED", Color.WHITE);
         shareBtn.setOnClickListener(v -> shareSummaryCard());
         LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
-        bLp.topMargin = dp(14);
+        bLp.topMargin = dp(10);
         reportCard.addView(shareBtn, bLp);
 
         TextView seedBtn = createRoundedButton("Load Sample Week (7-Day Streak)", "#2E2057", Color.parseColor("#E9D5FF"));
@@ -1065,10 +1205,20 @@ public class MainActivity extends AppCompatActivity {
         TextView deleteBtn = createRoundedButton("Delete All Data", "#450A0A", Color.parseColor("#FCA5A5"));
         deleteBtn.setOnClickListener(v -> dbExecutor.execute(() -> {
             AppDatabase.getInstance(this).wipeAllData();
+            settingsStore.clearAllPreferences();
             completedMinutes = 0;
+            gameXp = 0;
+            coins = 50;
+            ownedCostumes = "NONE";
+            equippedCostume = "NONE";
             saveGoalPlanner();
             refreshDatabaseStats();
-            runOnUiThread(() -> Toast.makeText(this, "All local data deleted.", Toast.LENGTH_SHORT).show());
+            runOnUiThread(() -> {
+                if (heroBearView != null) heroBearView.setCostumeById("NONE");
+                updateTeddyShopUi();
+                updateGameHudUi();
+                Toast.makeText(this, "All local data deleted.", Toast.LENGTH_SHORT).show();
+            });
         }));
         LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(50));
@@ -1257,8 +1407,8 @@ public class MainActivity extends AppCompatActivity {
     private void updateGameHudUi() {
         if (gameLevelText == null) return;
         int level = Math.max(1, (gameXp / 100) + 1);
-        String rank = level >= 5 ? "Focus Legend" : level >= 3 ? "Topper" : "Study Buddy";
-        gameLevelText.setText("Lv " + level + " " + rank + " · " + gameXp + " XP");
+        String rank = level >= 5 ? "Focus Legend" : level >= 3 ? "Superstar" : "Study Buddy";
+        gameLevelText.setText("Lv " + level + " " + rank + " · " + gameXp + " XP · " + coins + " Coins");
         gameComboText.setText("Combo " + focusCombo + "x");
     }
 
@@ -1270,7 +1420,7 @@ public class MainActivity extends AppCompatActivity {
 
         boolean waiting = sessionActive && "Show your face to start".equals(liveStatusText);
         boolean notes = "Writing Notes...".equals(liveStatusText) || "Reading...".equals(liveStatusText);
-        boolean distracted = "Distracted...".equals(liveStatusText) || "Oye! Wapas aa!".equals(liveStatusText);
+        boolean distracted = "Distracted...".equals(liveStatusText) || "Hey! Come back!".equals(liveStatusText);
         boolean inBreak = "Taking a break...".equals(liveStatusText) || "BREAK".equals(selectedMode);
 
         heroStatusPill.setText(sessionActive ? liveStatusText : ("BREAK".equals(selectedMode) ? "Taking a break..." : "Looking at screen..."));
@@ -1303,22 +1453,22 @@ public class MainActivity extends AppCompatActivity {
             heroBearView.setWinking(false);
         } else if (notes) {
             heroHeadline.setText("Writing Notes - Still focused!");
-            heroSubtitle.setText("Wah! Tu to Topper hai!");
+            heroSubtitle.setText("Wow! You're a Superstar!");
             heroBearView.setWinking(true);
         } else if (inBreak) {
             heroHeadline.setText("Relax & recharge");
             heroSubtitle.setText("Rest your eyes and sip water.");
             heroBearView.setWinking(true);
         } else if (distracted) {
-            heroHeadline.setText("Oye! Kaha dekh rahi hai?");
-            heroSubtitle.setText("Wapas aa! Teddy is watching!");
+            heroHeadline.setText("Hey! Where are you looking?");
+            heroSubtitle.setText("Come back! Teddy is watching!");
             heroBearView.setWinking(false);
         } else if ("PARTY".equals(liveTeddyMood)) {
-            heroHeadline.setText("Party time! +50 XP");
-            heroSubtitle.setText("Awesome focus round completed!");
+            heroHeadline.setText("Party time! You did it!");
+            heroSubtitle.setText("+50 XP & +25 Coins earned!");
             heroBearView.setWinking(true);
         } else {
-            heroHeadline.setText(liveFocusPct > 85 ? "Wah! Tu to Topper hai!" : "Stay steady & blink!");
+            heroHeadline.setText(liveFocusPct > 85 ? "Wow! You're a Superstar!" : "Stay steady & blink!");
             heroSubtitle.setText(liveFocusPct > 85 ? "Teddy is dancing for you!" : "Tap Teddy anytime to boost mood");
             heroBearView.setWinking(true);
         }
@@ -1424,6 +1574,11 @@ public class MainActivity extends AppCompatActivity {
                     ? "--"
                     : Math.round(bestSession.avgFocus) + "% · " + (bestSession.mode != null ? bestSession.mode : "Study");
 
+            final String goldenLabel = bestHour >= 0
+                    ? String.format(Locale.US, "Focus DNA Golden Hour: %02d:00 - %02d:00 (Peak %d%%)",
+                    bestHour, (bestHour + 1) % 24, Math.round(bestVal))
+                    : "Focus DNA Golden Hour: Complete a session to unlock";
+
             runOnUiThread(() -> {
                 updateHomeUi();
                 streakValueText.setText(streakDays + (streakDays == 1 ? " Day" : " Days"));
@@ -1436,6 +1591,7 @@ public class MainActivity extends AppCompatActivity {
                 }
                 dailyTotalFocusTimeText.setText(todayMinutes + " mins");
                 dailyBestSessionText.setText(bestLabel);
+                if (goldenHoursText != null) goldenHoursText.setText(goldenLabel);
                 statsBarChart.setData(bars);
                 renderSessionHistoryList(sessions);
             });

@@ -15,12 +15,14 @@ import android.view.animation.LinearInterpolator;
 
 /**
  * Animated live Teddy mascot for Blinkbonk:
- * - DANCING: Jumps, tilts, happy curved eyes & sparkles ("Wah! Tu to Topper hai!")
+ * - DANCING: Jumps, tilts, happy curved eyes & sparkles ("Wow! You're a Superstar!")
  * - YAWNING: Sleepy eyes, open yawn, floating Zzz
- * - ANGRY: Cute furrowed V-brows, puffy red cheeks, cute frown ("Oye! Kaha dekh rahi hai? Wapas aa!")
- * - TIRED: Droopy eyes + water droplet ("Aankhein dukh rahi hai? Thoda paani pi le!")
- * - PARTY: Party hat + joyful dance ("Party time!")
+ * - ANGRY: Cute furrowed V-brows, rosy cheeks, cute frown ("Hey! Where are you looking? Come back!")
+ * - TIRED: Droopy eyes + water droplet ("Your eyes look tired! Drink some water!")
+ * - PARTY: Party hat + joyful dance ("Party time! You did it!")
  * - HAPPY: Classic cute winking teddy holding the purple focus clock
+ *
+ * Supports equippable Teddy Shop costumes: NONE, SUNGLASSES, CROWN, HOODIE.
  */
 public class TeddyBearClockView extends View {
 
@@ -31,6 +33,13 @@ public class TeddyBearClockView extends View {
         ANGRY,
         TIRED,
         PARTY
+    }
+
+    public enum Costume {
+        NONE,
+        SUNGLASSES,
+        CROWN,
+        HOODIE
     }
 
     private final Paint furPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -46,10 +55,15 @@ public class TeddyBearClockView extends View {
     private final Paint clockHandPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint accentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint hoodiePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint hoodieTrimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint lensPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint crownPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private boolean iconMode = false;
     private boolean winking = true;
     private Mood mood = Mood.HAPPY;
+    private Costume costume = Costume.NONE;
     private float animPhase = 0f;
     private float tapBounce = 0f;
     private ValueAnimator animator;
@@ -90,6 +104,14 @@ public class TeddyBearClockView extends View {
         accentPaint.setColor(Color.parseColor("#FBBF24"));
         textPaint.setColor(Color.parseColor("#C4B5FD"));
         textPaint.setFakeBoldText(true);
+
+        hoodiePaint.setColor(Color.parseColor("#7C3AED"));
+        hoodieTrimPaint.setColor(Color.parseColor("#DDD6FE"));
+        hoodieTrimPaint.setStyle(Paint.Style.STROKE);
+        hoodieTrimPaint.setStrokeCap(Paint.Cap.ROUND);
+
+        lensPaint.setColor(Color.parseColor("#1E1B4B"));
+        crownPaint.setColor(Color.parseColor("#FBBF24"));
     }
 
     public void setIconMode(boolean iconMode) {
@@ -108,6 +130,23 @@ public class TeddyBearClockView extends View {
     public void setMood(Mood mood) {
         this.mood = mood != null ? mood : Mood.HAPPY;
         invalidate();
+    }
+
+    public void setCostume(Costume costume) {
+        this.costume = costume != null ? costume : Costume.NONE;
+        invalidate();
+    }
+
+    public void setCostumeById(String costumeId) {
+        if ("SUNGLASSES".equalsIgnoreCase(costumeId)) {
+            setCostume(Costume.SUNGLASSES);
+        } else if ("CROWN".equalsIgnoreCase(costumeId)) {
+            setCostume(Costume.CROWN);
+        } else if ("HOODIE".equalsIgnoreCase(costumeId)) {
+            setCostume(Costume.HOODIE);
+        } else {
+            setCostume(Costume.NONE);
+        }
     }
 
     public void triggerTapReaction() {
@@ -200,8 +239,8 @@ public class TeddyBearClockView extends View {
         canvas.translate(shakeX, bounceY);
         canvas.rotate(tiltDeg, 50f * u, 60f * u);
 
-        // Party Hat for PARTY mood
-        if (mood == Mood.PARTY) {
+        // Party Hat for PARTY mood (unless Crown is equipped)
+        if (mood == Mood.PARTY && costume != Costume.CROWN) {
             Path hat = new Path();
             hat.moveTo(50f * u, 2f * u);
             hat.lineTo(38f * u, 19f * u);
@@ -213,12 +252,41 @@ public class TeddyBearClockView extends View {
             canvas.drawCircle(50f * u, 2.5f * u, 3.2f * u, accentPaint);
         }
 
+        // Hoodie hood halo behind head when HOODIE costume is equipped
+        if (costume == Costume.HOODIE) {
+            canvas.drawCircle(50f * u, 39f * u, 30.5f * u, hoodiePaint);
+        }
+
         // Body
-        canvas.drawOval(new RectF(27f * u, 56f * u, 73f * u, 95f * u), furPaint);
-        canvas.drawOval(new RectF(36f * u, 63f * u, 64f * u, 90f * u), snoutPaint);
+        if (costume == Costume.HOODIE) {
+            canvas.drawOval(new RectF(25f * u, 54f * u, 75f * u, 96f * u), hoodiePaint);
+            canvas.drawOval(new RectF(37f * u, 65f * u, 63f * u, 88f * u), snoutPaint);
+            // Hoodie drawstrings
+            hoodieTrimPaint.setStrokeWidth(1.8f * u);
+            canvas.drawLine(43f * u, 61f * u, 41f * u, 71f * u, hoodieTrimPaint);
+            canvas.drawLine(57f * u, 61f * u, 59f * u, 71f * u, hoodieTrimPaint);
+        } else {
+            canvas.drawOval(new RectF(27f * u, 56f * u, 73f * u, 95f * u), furPaint);
+            canvas.drawOval(new RectF(36f * u, 63f * u, 64f * u, 90f * u), snoutPaint);
+        }
 
         // Head above body
         drawHead(canvas, u, 50f, 39f, 26.5f);
+
+        // Golden Crown costume on top of head
+        if (costume == Costume.CROWN) {
+            Path crown = new Path();
+            crown.moveTo(35f * u, 17f * u);
+            crown.lineTo(38f * u, 4f * u);
+            crown.lineTo(44f * u, 11f * u);
+            crown.lineTo(50f * u, 2f * u);
+            crown.lineTo(56f * u, 11f * u);
+            crown.lineTo(62f * u, 4f * u);
+            crown.lineTo(65f * u, 17f * u);
+            crown.close();
+            canvas.drawPath(crown, crownPaint);
+            canvas.drawCircle(50f * u, 11.5f * u, 2.2f * u, clockRimPaint);
+        }
 
         // Cute round clock held in front of chest
         float cx = 50f * u;
@@ -233,13 +301,14 @@ public class TeddyBearClockView extends View {
         canvas.drawCircle(cx, cy, 1.8f * u, clockRimPaint);
 
         // Dancing raised paws vs clock-hugging paws
+        Paint pawPaint = (costume == Costume.HOODIE) ? hoodiePaint : furPaint;
         if (mood == Mood.DANCING || mood == Mood.PARTY) {
             float wave = (float) (Math.sin(rad * 2.0) * 5f * u);
-            canvas.drawOval(new RectF(20f * u, (60f * u) + wave, 34f * u, (74f * u) + wave), furPaint);
-            canvas.drawOval(new RectF(66f * u, (60f * u) - wave, 80f * u, (74f * u) - wave), furPaint);
+            canvas.drawOval(new RectF(20f * u, (60f * u) + wave, 34f * u, (74f * u) + wave), pawPaint);
+            canvas.drawOval(new RectF(66f * u, (60f * u) - wave, 80f * u, (74f * u) - wave), pawPaint);
         } else {
-            canvas.drawOval(new RectF(25f * u, 69f * u, 39f * u, 83f * u), furPaint);
-            canvas.drawOval(new RectF(61f * u, 69f * u, 75f * u, 83f * u), furPaint);
+            canvas.drawOval(new RectF(25f * u, 69f * u, 39f * u, 83f * u), pawPaint);
+            canvas.drawOval(new RectF(61f * u, 69f * u, 75f * u, 83f * u), pawPaint);
         }
 
         // Floating sparkles / Zzz / heart cues
@@ -292,15 +361,28 @@ public class TeddyBearClockView extends View {
         float eyeY = (cy - r * 0.12f) * u;
         float eyeR = r * 0.13f * u;
 
-        if (!iconMode && (mood == Mood.DANCING || mood == Mood.PARTY)) {
-            // Happy curved ^_^ eyes
+        if (!iconMode && costume == Costume.SUNGLASSES) {
+            float lensW = r * 0.32f * u;
+            float lensH = r * 0.22f * u;
+            canvas.drawRoundRect(new RectF(leftEx - lensW, eyeY - lensH, leftEx + lensW, eyeY + lensH),
+                    4f * u, 4f * u, lensPaint);
+            canvas.drawRoundRect(new RectF(rightEx - lensW, eyeY - lensH, rightEx + lensW, eyeY + lensH),
+                    4f * u, 4f * u, lensPaint);
+            clockHandPaint.setColor(Color.parseColor("#A855F7"));
+            clockHandPaint.setStrokeWidth(2.2f * u);
+            canvas.drawRoundRect(new RectF(leftEx - lensW, eyeY - lensH, leftEx + lensW, eyeY + lensH),
+                    4f * u, 4f * u, clockHandPaint);
+            canvas.drawRoundRect(new RectF(rightEx - lensW, eyeY - lensH, rightEx + lensW, eyeY + lensH),
+                    4f * u, 4f * u, clockHandPaint);
+            canvas.drawLine(leftEx + lensW, eyeY - lensH * 0.3f, rightEx - lensW, eyeY - lensH * 0.3f, clockHandPaint);
+            clockHandPaint.setColor(Color.parseColor("#6D28D9"));
+        } else if (!iconMode && (mood == Mood.DANCING || mood == Mood.PARTY)) {
             linePaint.setStrokeWidth(r * 0.11f * u);
             canvas.drawArc(new RectF(leftEx - eyeR * 1.15f, eyeY - eyeR * 0.6f,
                     leftEx + eyeR * 1.15f, eyeY + eyeR * 1.0f), 195f, 150f, false, linePaint);
             canvas.drawArc(new RectF(rightEx - eyeR * 1.15f, eyeY - eyeR * 0.6f,
                     rightEx + eyeR * 1.15f, eyeY + eyeR * 1.0f), 195f, 150f, false, linePaint);
         } else if (!iconMode && (mood == Mood.YAWNING || mood == Mood.TIRED)) {
-            // Sleepy droopy U eyes
             linePaint.setStrokeWidth(r * 0.10f * u);
             canvas.drawArc(new RectF(leftEx - eyeR * 1.1f, eyeY - eyeR * 0.6f,
                     leftEx + eyeR * 1.1f, eyeY + eyeR * 0.8f), 15f, 150f, false, linePaint);

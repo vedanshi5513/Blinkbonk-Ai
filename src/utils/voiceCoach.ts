@@ -1,4 +1,4 @@
-// Friendly offline Web Speech AI Coach mirroring Android TextToSpeech VoiceCoach
+// Friendly offline Web Speech AI Coach mirroring Android TextToSpeech VoiceCoach (100% English)
 
 class WebVoiceCoach {
   private muted = false;
@@ -24,50 +24,50 @@ class WebVoiceCoach {
     this.speak("Let's start! Show me your beautiful eyes!", true);
   }
 
-  speakTopperPraise() {
-    this.speak('Wah! Tu to Topper hai!', false);
+  speakSuperstarPraise() {
+    this.speak("Wow! You're a Superstar!", false);
   }
 
   speakBlinkReminder() {
-    this.speak('Aankhein dukh rahi hai? Thoda paani pi le!', false);
+    this.speak('Hey! Blink blink! Your eyes need a little break', false);
   }
 
   speakWaterEyeReminder() {
-    this.speak('Aankhein dukh rahi hai? Thoda paani pi le!', false);
+    this.speak('Your eyes look tired! Drink some water!', false);
   }
 
   speakGoodFocus() {
-    this.speak('Wah! Tu to Topper hai! Keep going!', false);
+    this.speak("Wow! You're a Superstar! Amazing focus, keep it up!", false);
   }
 
   speakSmartBreak() {
     this.speak('Time for a 20 second eye break, look far away', true);
   }
 
-  speakBrowLoadPrompt() {
+  speakCognitiveLoadPrompt() {
     this.speak('This topic looks tough! Take a small break', false);
   }
 
   speakFatigueDrop(dropPercent: number) {
     const pct = Math.max(15, dropPercent);
-    this.speak(`Aankhein dukh rahi hai? Thoda paani pi le! Focus dropped ${pct} percent.`, false);
+    this.speak(`Your eyes look tired! Drink some water! Focus dropped ${pct} percent.`, false);
   }
 
   speakLookAwayAngry10s() {
-    this.speak('Oye! Kaha dekh rahi hai? Wapas aa!', true);
+    this.speak('Hey! Where are you looking? Come back!', true);
   }
 
   speakLookingAway() {
-    this.speak('Oye! Kaha dekh rahi hai? Wapas aa!', false);
+    this.speak('Hey! Where are you looking? Come back!', false);
   }
 
   speakIntruderAlert() {
-    this.speak('Someone is behind you', true);
+    this.speak('Someone is behind you!', true);
   }
 
   speakSessionSummary(avgFocusPercent: number, totalBlinks: number) {
     this.speak(
-      `Party time! Great job! Your focus was ${avgFocusPercent} percent, you blinked ${totalBlinks} times`,
+      `Party time! You did it! Your focus was ${avgFocusPercent} percent, you blinked ${totalBlinks} times`,
       true
     );
   }

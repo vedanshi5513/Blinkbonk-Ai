@@ -52,7 +52,7 @@ public class OverlayAlertView extends LinearLayout {
         addView(messageView);
 
         gestureHintView = new TextView(context);
-        gestureHintView.setText("Nod head = Eye Break · Double blink = Snooze");
+        gestureHintView.setText("Nod head = Snooze 5m · Double blink = Start Break");
         gestureHintView.setTextColor(Color.parseColor("#C4B5FD"));
         gestureHintView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         gestureHintView.setPadding(0, 0, 0, dp(12));

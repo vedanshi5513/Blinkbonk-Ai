@@ -490,7 +490,7 @@ public class SessionService extends LifecycleService {
         int elapsedSec = sessionStartedAtMs > 0 ? (int) Math.max(0L, (endedAtMs - sessionStartedAtMs) / 1000L) : 0;
         emitLiveBroadcast(avgFocusInt, Math.round(avgFatigue), 0, finalBlinks, 1,
                 "Party time!", "Low", "Low", false, false, 25, 5, false,
-                "PARTY", "Party time! Wah, super session!", elapsedSec, false);
+                "PARTY", "Party time! You did it!", elapsedSec, false);
         voiceCoach.speakSessionSummary(avgFocusInt, finalBlinks);
 
         dbExecutor.execute(() -> {

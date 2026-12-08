@@ -1,6 +1,19 @@
 export type FocusMode = 'STUDY' | 'SCREEN' | 'BREAK';
 export type EyeStrainLevel = 'Low' | 'Medium' | 'High';
 export type CognitiveLoadLevel = 'Low' | 'Medium' | 'High';
+export type TeddyCostume = 'none' | 'sunglasses' | 'crown' | 'hoodie';
+
+export interface CostumeShopItem {
+  id: Exclude<TeddyCostume, 'none'>;
+  name: string;
+  price: number;
+}
+
+export const TEDDY_COSTUMES: CostumeShopItem[] = [
+  { id: 'sunglasses', name: 'Sunglasses', price: 30 },
+  { id: 'crown', name: 'Crown', price: 50 },
+  { id: 'hoodie', name: 'Hoodie', price: 40 },
+];
 
 export interface GoalPlannerState {
   subject: string;
@@ -46,6 +59,36 @@ export function badgeForStreak(streakDays: number): 'Super Star' | 'Star Badge' 
   if (streakDays >= 7) return 'Super Star';
   if (streakDays >= 3) return 'Star Badge';
   return 'Starter';
+}
+
+export function computeGoldenHour(
+  sessions: FocusSessionRecord[]
+): { hourLabel: string; avgFocus: number } | null {
+  if (sessions.length === 0) return null;
+  const buckets = new Map<number, { sum: number; count: number }>();
+  for (const s of sessions) {
+    const h = Math.max(0, Math.min(23, s.hour));
+    const prev = buckets.get(h) || { sum: 0, count: 0 };
+    buckets.set(h, { sum: prev.sum + s.avgFocus, count: prev.count + 1 });
+  }
+  let bestHour = 0;
+  let bestAvg = -1;
+  for (const [h, stat] of buckets.entries()) {
+    const avg = stat.sum / stat.count;
+    if (avg > bestAvg) {
+      bestAvg = avg;
+      bestHour = h;
+    }
+  }
+  const formatHr = (h: number) => {
+    const suffix = h >= 12 ? 'PM' : 'AM';
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${h12}:00 ${suffix}`;
+  };
+  return {
+    hourLabel: `${formatHr(bestHour)} - ${formatHr((bestHour + 1) % 24)}`,
+    avgFocus: Math.round(bestAvg),
+  };
 }
 
 export function buildSevenDayDemoHistory(): FocusSessionRecord[] {

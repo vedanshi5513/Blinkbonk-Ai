@@ -9,7 +9,7 @@ import java.util.Set;
 
 /**
  * Offline Voice AI Coach using Android TextToSpeech configured with a warm,
- * friendly higher-pitched girl voice. Speaks blink reminders, praise,
+ * friendly higher-pitched English girl voice. Speaks blink reminders, praise,
  * 20-minute smart break nudges, and full session summaries.
  */
 public final class VoiceCoach {
@@ -84,23 +84,23 @@ public final class VoiceCoach {
     }
 
     public void speakSessionStart() {
-        speak("Let's start! Show me your beautiful eyes!", true);
+        speak("Let's start! Show me your eyes and let's focus!", true);
     }
 
     public void speakTopperPraise() {
-        speak("Wah! Tu to Topper hai!", false);
+        speak("Wow! You're a Superstar!", false);
     }
 
     public void speakBlinkReminder() {
-        speak("Aankhein dukh rahi hai? Thoda paani pi le!", false);
+        speak("Your eyes look tired! Drink some water and blink gently!", false);
     }
 
     public void speakWaterEyeReminder() {
-        speak("Aankhein dukh rahi hai? Thoda paani pi le!", false);
+        speak("Your eyes look tired! Drink some water!", false);
     }
 
     public void speakGoodFocus() {
-        speak("Wah! Tu to Topper hai! Keep going!", false);
+        speak("Wow! You're a Superstar! Amazing focus, keep it up!", false);
     }
 
     public void speakSmartBreak() {
@@ -113,15 +113,15 @@ public final class VoiceCoach {
 
     public void speakFatigueDrop(int dropPercent) {
         int pct = Math.max(15, dropPercent);
-        speak("Aankhein dukh rahi hai? Thoda paani pi le! Focus dropped " + pct + " percent.", false);
+        speak("Your eyes look tired! Drink some water! Focus dropped " + pct + " percent.", false);
     }
 
     public void speakLookAwayAngry10s() {
-        speak("Oye! Kaha dekh rahi hai? Wapas aa!", true);
+        speak("Hey! Where are you looking? Come back!", true);
     }
 
     public void speakLookingAway() {
-        speak("Oye! Kaha dekh rahi hai? Wapas aa!", false);
+        speak("Hey! Where are you looking? Come back!", false);
     }
 
     public void speakIntruderAlert() {
@@ -129,7 +129,7 @@ public final class VoiceCoach {
     }
 
     public void speakSessionSummary(int avgFocusPercent, int totalBlinks) {
-        speak("Party time! Great job! Your focus was " + avgFocusPercent + " percent, you blinked " + totalBlinks + " times", true);
+        speak("Party time! You did it! Your focus was " + avgFocusPercent + " percent, and you blinked " + totalBlinks + " times", true);
     }
 
     public void speak(String text, boolean priority) {

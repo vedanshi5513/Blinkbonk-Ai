@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import type { TeddyCostume } from '../utils/signalMath';
 
 export type TeddyMood = 'dancing' | 'happy' | 'yawning' | 'angry' | 'tired' | 'party';
 
@@ -6,18 +7,21 @@ interface BlinkbonkMascotProps {
   iconOnly?: boolean;
   winking?: boolean;
   mood?: TeddyMood;
+  costume?: TeddyCostume;
   sizeClass?: string;
   onTap?: () => void;
 }
 
 /**
  * Live animated Blinkbonk teddy mascot supporting Dancing, Party Hat,
- * Sleepy Yawning, Cute Angry, Tired Water-Reminder, and Happy Winking reactions.
+ * Sleepy Yawning, Cute Angry, Tired Water-Reminder, Happy Winking,
+ * and unlockable Teddy Shop costumes (Sunglasses, Crown, Hoodie).
  */
 export const BlinkbonkMascot: React.FC<BlinkbonkMascotProps> = ({
   iconOnly = false,
   winking = true,
   mood = 'happy',
+  costume = 'none',
   sizeClass = 'w-36 h-36',
   onTap,
 }) => {
@@ -87,16 +91,32 @@ export const BlinkbonkMascot: React.FC<BlinkbonkMascotProps> = ({
       ) : (
         <>
           {/* Party Hat */}
-          {mood === 'party' && (
+          {mood === 'party' && costume !== 'crown' && (
             <g>
               <polygon points="60,2 45,23 75,23" fill="#8B5CF6" stroke="#FBBF24" strokeWidth="1.8" />
               <circle cx="60" cy="3" r="4" fill="#FBBF24" />
             </g>
           )}
 
+          {/* Purple Hoodie Halo behind head */}
+          {costume === 'hoodie' && (
+            <circle cx="60" cy="48" r="35" fill="#7C3AED" stroke="#C084FC" strokeWidth="1.6" />
+          )}
+
           {/* Body */}
-          <ellipse cx="60" cy="92" rx="27" ry="23" fill="url(#teddyFur)" />
-          <ellipse cx="60" cy="94" rx="16.5" ry="15.5" fill="#FDEBD8" />
+          {costume === 'hoodie' ? (
+            <>
+              <ellipse cx="60" cy="92" rx="28.5" ry="23.5" fill="#7C3AED" />
+              <ellipse cx="60" cy="94" rx="15.5" ry="14.5" fill="#FDEBD8" />
+              <line x1="51" y1="73" x2="49" y2="85" stroke="#DDD6FE" strokeWidth="2" strokeLinecap="round" />
+              <line x1="69" y1="73" x2="71" y2="85" stroke="#DDD6FE" strokeWidth="2" strokeLinecap="round" />
+            </>
+          ) : (
+            <>
+              <ellipse cx="60" cy="92" rx="27" ry="23" fill="url(#teddyFur)" />
+              <ellipse cx="60" cy="94" rx="16.5" ry="15.5" fill="#FDEBD8" />
+            </>
+          )}
 
           {/* Ears */}
           <circle cx="34" cy="26" r="13.5" fill="url(#teddyFur)" />
@@ -107,7 +127,21 @@ export const BlinkbonkMascot: React.FC<BlinkbonkMascotProps> = ({
           {/* Head */}
           <circle cx="60" cy="48" r="30.5" fill="url(#teddyFur)" />
 
-          {/* Cheeks (extra rosy when angry!) */}
+          {/* Golden Crown */}
+          {costume === 'crown' && (
+            <g>
+              <polygon
+                points="42,22 45,6 53,15 60,4 67,15 75,6 78,22"
+                fill="#FBBF24"
+                stroke="#F59E0B"
+                strokeWidth="1.6"
+                strokeLinejoin="round"
+              />
+              <circle cx="60" cy="15" r="2.8" fill="#8B5CF6" />
+            </g>
+          )}
+
+          {/* Cheeks (extra rosy when angry) */}
           <ellipse
             cx="40"
             cy="55"
@@ -128,8 +162,16 @@ export const BlinkbonkMascot: React.FC<BlinkbonkMascotProps> = ({
           {/* Snout */}
           <ellipse cx="60" cy="57.5" rx="14" ry="10.5" fill="#FDEBD8" />
 
-          {/* Eyes per mood */}
-          {mood === 'dancing' || mood === 'party' ? (
+          {/* Eyes or Sunglasses */}
+          {costume === 'sunglasses' ? (
+            <g>
+              <rect x="38" y="37" width="19" height="12.5" rx="4.5" fill="#1E1B4B" stroke="#A855F7" strokeWidth="2.2" />
+              <rect x="63" y="37" width="19" height="12.5" rx="4.5" fill="#1E1B4B" stroke="#A855F7" strokeWidth="2.2" />
+              <line x1="57" y1="42" x2="63" y2="42" stroke="#A855F7" strokeWidth="2.4" />
+              <line x1="41" y1="40.5" x2="46" y2="40.5" stroke="#E9D5FF" strokeWidth="1.4" strokeLinecap="round" />
+              <line x1="66" y1="40.5" x2="71" y2="40.5" stroke="#E9D5FF" strokeWidth="1.4" strokeLinecap="round" />
+            </g>
+          ) : mood === 'dancing' || mood === 'party' ? (
             <>
               <path d="M42.5 44.5 Q48 37.5 53.5 44.5" fill="none" stroke="#2B1E3E" strokeWidth="3.2" strokeLinecap="round" />
               <path d="M66.5 44.5 Q72 37.5 77.5 44.5" fill="none" stroke="#2B1E3E" strokeWidth="3.2" strokeLinecap="round" />
@@ -185,16 +227,30 @@ export const BlinkbonkMascot: React.FC<BlinkbonkMascotProps> = ({
           <line x1="60" y1="92" x2="66.5" y2="95" stroke="#6D28D9" strokeWidth="2.6" strokeLinecap="round" />
           <circle cx="60" cy="92" r="2.2" fill="#7C3AED" />
 
-          {/* Paws: raised dancing vs holding clock */}
+          {/* Paws */}
           {mood === 'dancing' || mood === 'party' ? (
             <>
-              <ellipse cx="26" cy="76" rx="8.5" ry="7.2" fill="url(#teddyFur)" transform="rotate(-24 26 76)" />
-              <ellipse cx="94" cy="76" rx="8.5" ry="7.2" fill="url(#teddyFur)" transform="rotate(24 94 76)" />
+              <ellipse
+                cx="26"
+                cy="76"
+                rx="8.5"
+                ry="7.2"
+                fill={costume === 'hoodie' ? '#7C3AED' : 'url(#teddyFur)'}
+                transform="rotate(-24 26 76)"
+              />
+              <ellipse
+                cx="94"
+                cy="76"
+                rx="8.5"
+                ry="7.2"
+                fill={costume === 'hoodie' ? '#7C3AED' : 'url(#teddyFur)'}
+                transform="rotate(24 94 76)"
+              />
             </>
           ) : (
             <>
-              <ellipse cx="38.5" cy="91" rx="8.5" ry="7.5" fill="url(#teddyFur)" />
-              <ellipse cx="81.5" cy="91" rx="8.5" ry="7.5" fill="url(#teddyFur)" />
+              <ellipse cx="38.5" cy="91" rx="8.5" ry="7.5" fill={costume === 'hoodie' ? '#7C3AED' : 'url(#teddyFur)'} />
+              <ellipse cx="81.5" cy="91" rx="8.5" ry="7.5" fill={costume === 'hoodie' ? '#7C3AED' : 'url(#teddyFur)'} />
             </>
           )}
 

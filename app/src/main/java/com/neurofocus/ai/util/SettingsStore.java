@@ -12,7 +12,7 @@ import io.reactivex.rxjava3.core.Single;
 
 /**
  * DataStore Preferences wrapper for Java using RxJava3 bridge.
- * Persists onboarding, voice mute, focus mode, XP, Coins, Teddy Shop costumes, and planner progress.
+ * Persists onboarding, voice mute, focus mode, XP, and adaptive planner progress.
  */
 public final class SettingsStore {
 
@@ -29,11 +29,8 @@ public final class SettingsStore {
     private static final Preferences.Key<Integer> KEY_BLOCK_MIN = PreferencesKeys.intKey("active_block_min");
     private static final Preferences.Key<Integer> KEY_BREAK_MIN = PreferencesKeys.intKey("active_break_min");
 
-    // Game & Teddy Shop persistence across restarts
+    // Game XP persistence across restarts
     private static final Preferences.Key<Integer> KEY_GAME_XP = PreferencesKeys.intKey("game_xp");
-    private static final Preferences.Key<Integer> KEY_COINS = PreferencesKeys.intKey("game_coins");
-    private static final Preferences.Key<String> KEY_OWNED_COSTUMES = PreferencesKeys.stringKey("owned_costumes");
-    private static final Preferences.Key<String> KEY_EQUIPPED_COSTUME = PreferencesKeys.stringKey("equipped_costume");
 
     private static volatile SettingsStore INSTANCE;
     private final RxDataStore<Preferences> dataStore;
@@ -169,65 +166,6 @@ public final class SettingsStore {
             return Single.just(mutable);
         }).ignoreElement().onErrorComplete().blockingAwait();
         return next;
-    }
-
-    public int getCoins() {
-        Integer val = dataStore.data().firstOrError()
-                .map(p -> {
-                    Integer v = p.get(KEY_COINS);
-                    return v != null ? v : 50;
-                })
-                .onErrorReturnItem(50).blockingGet();
-        return val != null ? Math.max(0, val) : 50;
-    }
-
-    public int addCoins(int delta) {
-        int next = Math.max(0, getCoins() + delta);
-        dataStore.updateDataAsync(prefs -> {
-            MutablePreferences mutable = prefs.toMutablePreferences();
-            mutable.set(KEY_COINS, next);
-            return Single.just(mutable);
-        }).ignoreElement().onErrorComplete().blockingAwait();
-        return next;
-    }
-
-    public String getOwnedCostumes() {
-        String val = dataStore.data().firstOrError()
-                .map(p -> {
-                    String s = p.get(KEY_OWNED_COSTUMES);
-                    return s != null ? s : "NONE";
-                })
-                .onErrorReturnItem("NONE").blockingGet();
-        return val != null ? val : "NONE";
-    }
-
-    public void unlockCostume(String costumeId) {
-        String current = getOwnedCostumes();
-        if (current.contains(costumeId)) return;
-        String next = current.isEmpty() ? costumeId : (current + "," + costumeId);
-        dataStore.updateDataAsync(prefs -> {
-            MutablePreferences mutable = prefs.toMutablePreferences();
-            mutable.set(KEY_OWNED_COSTUMES, next);
-            return Single.just(mutable);
-        }).ignoreElement().onErrorComplete().blockingAwait();
-    }
-
-    public String getEquippedCostume() {
-        String val = dataStore.data().firstOrError()
-                .map(p -> {
-                    String s = p.get(KEY_EQUIPPED_COSTUME);
-                    return s != null ? s : "NONE";
-                })
-                .onErrorReturnItem("NONE").blockingGet();
-        return val != null ? val : "NONE";
-    }
-
-    public void setEquippedCostume(String costumeId) {
-        dataStore.updateDataAsync(prefs -> {
-            MutablePreferences mutable = prefs.toMutablePreferences();
-            mutable.set(KEY_EQUIPPED_COSTUME, costumeId != null ? costumeId : "NONE");
-            return Single.just(mutable);
-        }).ignoreElement().onErrorComplete().blockingAwait();
     }
 
     public void clearAllPreferences() {

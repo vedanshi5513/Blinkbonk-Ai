@@ -1,19 +1,6 @@
 export type FocusMode = 'STUDY' | 'SCREEN' | 'BREAK';
 export type EyeStrainLevel = 'Low' | 'Medium' | 'High';
 export type CognitiveLoadLevel = 'Low' | 'Medium' | 'High';
-export type TeddyCostume = 'none' | 'sunglasses' | 'crown' | 'hoodie';
-
-export interface CostumeShopItem {
-  id: Exclude<TeddyCostume, 'none'>;
-  name: string;
-  price: number;
-}
-
-export const TEDDY_COSTUMES: CostumeShopItem[] = [
-  { id: 'sunglasses', name: 'Sunglasses', price: 30 },
-  { id: 'crown', name: 'Crown', price: 50 },
-  { id: 'hoodie', name: 'Hoodie', price: 40 },
-];
 
 export interface GoalPlannerState {
   subject: string;

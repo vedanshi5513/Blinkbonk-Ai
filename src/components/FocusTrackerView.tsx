@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  Coins,
   Droplets,
   Eye,
   Flame,
@@ -9,21 +8,18 @@ import {
   Minimize2,
   PartyPopper,
   ShieldCheck,
-  ShoppingBag,
   Sparkles,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { BlinkbonkMascot, type TeddyMood } from './BlinkbonkMascot';
 import { ConfettiBurst } from './ConfettiBurst';
-import {
-  TEDDY_COSTUMES,
-  type CognitiveLoadLevel,
-  type EyeStrainLevel,
-  type FocusMode,
-  type FocusSessionRecord,
-  type GoalPlannerState,
-  type TeddyCostume,
+import type {
+  CognitiveLoadLevel,
+  EyeStrainLevel,
+  FocusMode,
+  FocusSessionRecord,
+  GoalPlannerState,
 } from '../utils/signalMath';
 import { soundFx } from '../utils/soundFx';
 import { voiceCoach } from '../utils/voiceCoach';
@@ -33,12 +29,7 @@ interface FocusTrackerViewProps {
   selectedMode: FocusMode;
   voiceMuted: boolean;
   gameXp: number;
-  coins: number;
-  ownedCostumes: TeddyCostume[];
-  equippedCostume: TeddyCostume;
   onAddXp: (delta: number) => void;
-  onAddCoins: (delta: number) => void;
-  onSelectCostume: (costumeId: Exclude<TeddyCostume, 'none'>, price: number) => boolean;
   goalPlanner: GoalPlannerState;
   onUpdateGoalPlanner: (next: GoalPlannerState) => void;
   onSelectMode: (mode: FocusMode) => void;
@@ -57,12 +48,7 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
   selectedMode,
   voiceMuted,
   gameXp,
-  coins,
-  ownedCostumes,
-  equippedCostume,
   onAddXp,
-  onAddCoins,
-  onSelectCostume,
   goalPlanner,
   onUpdateGoalPlanner,
   onSelectMode,
@@ -72,9 +58,8 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
   const [sessionActive, setSessionActive] = useState(false);
   const [floatingStealth, setFloatingStealth] = useState(false);
   const [floatingExpanded, setFloatingExpanded] = useState(false);
-  const [partySummary, setPartySummary] = useState<{ avgFocus: number; blinks: number; xp: number; coins: number } | null>(null);
+  const [partySummary, setPartySummary] = useState<{ avgFocus: number; blinks: number; xp: number } | null>(null);
   const [confettiActive, setConfettiActive] = useState(false);
-  const [shopNotice, setShopNotice] = useState<string | null>(null);
 
   const [focusPercent, setFocusPercent] = useState(92);
   const [blinkRate, setBlinkRate] = useState(0);
@@ -209,10 +194,6 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
       // Award +2 XP every 10s of active session scaled by combo
       if (elapsed > 0 && elapsed % 10 === 0 && mode !== 'BREAK') {
         onAddXp(2 * (focusRef.current > 85 ? 2 : 1));
-      }
-      // Award +5 Coins every 60s of active study/screen focus
-      if (elapsed > 0 && elapsed % 60 === 0 && mode !== 'BREAK') {
-        onAddCoins(5);
       }
 
       if (demoOverrideRef.current) {
@@ -466,7 +447,7 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
     }, 1000);
 
     return () => window.clearInterval(timer);
-  }, [sessionActive, cameraReady, selectedMode, blockMinutes, onTriggerEyeBreak, onAddXp, onAddCoins, demoOverride, partySummary]);
+  }, [sessionActive, cameraReady, selectedMode, blockMinutes, onTriggerEyeBreak, onAddXp, demoOverride, partySummary]);
 
   const startSessionFlow = async (goFloating: boolean) => {
     elapsedSecRef.current = 0;
@@ -533,9 +514,7 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
         : focusPercent;
 
     const earnedXp = 50 + Math.round(avg * 0.25);
-    const earnedCoins = 25;
     onAddXp(earnedXp);
-    onAddCoins(earnedCoins);
     soundFx.playPartyFanfare();
     voiceCoach.speakSessionSummary(avg, finalBlinks);
 
@@ -572,7 +551,7 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
     setTeddyQuote('Party time! You did it!');
     setHeadlineText('Party time! You did it!');
     setStatusText('Session complete!');
-    setPartySummary({ avgFocus: avg, blinks: finalBlinks, xp: earnedXp, coins: earnedCoins });
+    setPartySummary({ avgFocus: avg, blinks: finalBlinks, xp: earnedXp });
     setConfettiActive(true);
     window.setTimeout(() => setConfettiActive(false), 3200);
   };
@@ -628,9 +607,8 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
       setTeddyQuote('Party time! You did it!');
       setHeadlineText('Party time! You did it!');
       setStatusText('Confetti Celebration!');
-      setPartySummary({ avgFocus: focusPercent, blinks: Math.max(totalBlinks, 24), xp: 50, coins: 25 });
+      setPartySummary({ avgFocus: focusPercent, blinks: Math.max(totalBlinks, 24), xp: 50 });
       onAddXp(50);
-      onAddCoins(25);
       soundFx.playPartyFanfare();
       voiceCoach.speakSessionSummary(focusPercent, Math.max(totalBlinks, 24));
       setConfettiActive(true);
@@ -641,8 +619,7 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
   const handleTapTeddy = () => {
     soundFx.playPop();
     onAddXp(5);
-    onAddCoins(2);
-    setTeddyQuote('Hehe! High-five! +5 XP & +2 Coins!');
+    setTeddyQuote('Hehe! High-five! +5 XP!');
     if (!sessionActive && demoOverride) {
       setDemoOverride(null);
     }
@@ -651,7 +628,6 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
   const handleDrinkWaterBoost = () => {
     soundFx.playPop();
     onAddXp(15);
-    onAddCoins(5);
     setDemoOverride(null);
     setFatigueWarning(false);
     setEyeStrain('Low');
@@ -673,21 +649,6 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
       }
       return next;
     });
-  };
-
-  const handleShopPurchase = (id: Exclude<TeddyCostume, 'none'>, name: string, price: number) => {
-    const owned = ownedCostumes.includes(id);
-    const ok = onSelectCostume(id, price);
-    if (!ok) {
-      setShopNotice(`Need ${price} Coins! Keep studying to earn more.`);
-    } else if (!owned) {
-      soundFx.playPop();
-      setShopNotice(`Unlocked & equipped ${name}!`);
-    } else {
-      soundFx.playPop();
-      setShopNotice(equippedCostume === id ? `Took off ${name}.` : `Wearing ${name}!`);
-    }
-    window.setTimeout(() => setShopNotice(null), 2400);
   };
 
   const radius = 88;
@@ -859,7 +820,7 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
               <span>Party time! You did it!</span>
             </div>
             <span className="text-xs font-extrabold text-emerald-300 tabular-nums">
-              +{partySummary.xp} XP · +{partySummary.coins} Coins
+              +{partySummary.xp} XP
             </span>
           </div>
           <div className="text-xs text-purple-100 tabular-nums">
@@ -879,7 +840,7 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
         </div>
       )}
 
-      {/* Game HUD Strip (Level, XP bar, Coins, Combo Multiplier) */}
+      {/* Game HUD Strip (Level, XP bar, Combo Multiplier) */}
       <div className="bg-[#1B1236] border border-[#33245E] rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3">
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between text-xs font-bold font-display">
@@ -895,15 +856,9 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
             />
           </div>
         </div>
-        <div className="flex items-center gap-2.5 text-xs font-extrabold font-display whitespace-nowrap shrink-0 tabular-nums">
-          <span className="flex items-center gap-1 text-amber-300">
-            <Coins className="w-3.5 h-3.5" />
-            <span>{coins}</span>
-          </span>
-          <span className="flex items-center gap-1 text-pink-300">
-            <Flame className="w-3.5 h-3.5 text-amber-400" />
-            <span>{comboMultiplier}x</span>
-          </span>
+        <div className="flex items-center gap-1 text-xs font-extrabold text-pink-300 font-display whitespace-nowrap shrink-0 tabular-nums">
+          <Flame className="w-4 h-4 text-amber-400" />
+          <span>{comboMultiplier}x Combo</span>
         </div>
       </div>
 
@@ -993,7 +948,6 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
           <div className="absolute inset-0 flex items-center justify-center">
             <BlinkbonkMascot
               mood={teddyMood}
-              costume={equippedCostume}
               winking={!waitingForFace && !distracted && !intruderAlert}
               sizeClass="w-32 h-32"
               onTap={handleTapTeddy}
@@ -1008,7 +962,7 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
         </div>
 
         <p className="text-xs text-slate-400 font-medium tabular-nums">
-          Blinks: {totalBlinks} · Tap Teddy to High-Five (+5 XP · +2 Coins)
+          Blinks: {totalBlinks} · Tap Teddy to High-Five (+5 XP)
         </p>
 
         {/* Unboxed Eye Strain & Cognitive Load Metadata */}
@@ -1137,44 +1091,6 @@ export const FocusTrackerView: React.FC<FocusTrackerViewProps> = ({
               {hrs}h
             </button>
           ))}
-        </div>
-      </div>
-
-      {/* Teddy Shop Card */}
-      <div className="bg-[#1B1236] border border-[#33245E] rounded-[24px] p-4 space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-xs font-extrabold text-white font-display">
-            <ShoppingBag className="w-3.5 h-3.5 text-[#C084FC]" />
-            <span>Teddy Shop · Dress Up Blinkbonk</span>
-          </div>
-          <span className="text-xs font-bold text-amber-300 tabular-nums">{coins} Coins</span>
-        </div>
-
-        {shopNotice && (
-          <div className="text-[11px] font-bold text-emerald-300">{shopNotice}</div>
-        )}
-
-        <div className="grid grid-cols-3 gap-1.5">
-          {TEDDY_COSTUMES.map((item) => {
-            const owned = ownedCostumes.includes(item.id);
-            const equipped = equippedCostume === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleShopPurchase(item.id, item.name, item.price)}
-                className={`py-2 px-2 rounded-full text-[11px] font-bold cursor-pointer transition-colors ${
-                  equipped
-                    ? 'bg-[#7C3AED] text-white shadow-md'
-                    : owned
-                    ? 'bg-[#2E2057] text-purple-100'
-                    : 'bg-[#251948] text-purple-300 hover:bg-[#33245E]'
-                }`}
-              >
-                {equipped ? `${item.name} ✓` : owned ? `Wear ${item.name}` : `${item.name} · ${item.price}c`}
-              </button>
-            );
-          })}
         </div>
       </div>
 

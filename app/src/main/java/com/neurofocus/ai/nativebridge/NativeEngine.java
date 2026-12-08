@@ -18,12 +18,11 @@ public final class NativeEngine {
     public static native void destroy(long h);
 
     /**
-     * Updates the signal engine with 478*3 normalized landmarks (or N*478*3 for multi-face)
-     * and 52 MediaPipe blendshape scores.
+     * Updates the signal engine with landmark and motion scores.
      *
-     * @return float[10] = { ear, blinkRatePerMin, blinkDurationMs, browTension0to1,
+     * @return float[11] = { ear, blinkRatePerMin, blinkDurationMs, motionOrBrow0to1,
      *                       headYawDeg, headPitchDeg, faceCount, fatigueIndex0to1,
-     *                       focusScore0to1, gestureCode }
+     *                       focusScore0to1, gestureCode, totalBlinks }
      */
     public static native float[] update(
             long h,
@@ -35,6 +34,7 @@ public final class NativeEngine {
     public static native float[] updateFromMlKit(
             long h,
             float eyeOpenProb,
+            float browTension,
             float headYawDeg,
             float headPitchDeg,
             int faceCount,

@@ -48,14 +48,14 @@ public class BarChartView extends View {
     }
 
     private void init() {
-        gridPaint.setColor(Color.parseColor("#EDE9FE"));
+        gridPaint.setColor(Color.parseColor("#2E2057"));
         gridPaint.setStrokeWidth(2f);
 
-        labelPaint.setColor(Color.parseColor("#6B5B8A"));
+        labelPaint.setColor(Color.parseColor("#C4B5FD"));
         labelPaint.setTextSize(28f);
         labelPaint.setTextAlign(Paint.Align.CENTER);
 
-        valuePaint.setColor(Color.parseColor("#2D1E4F"));
+        valuePaint.setColor(Color.WHITE);
         valuePaint.setTextSize(26f);
         valuePaint.setTextAlign(Paint.Align.CENTER);
         valuePaint.setFakeBoldText(true);
@@ -99,7 +99,7 @@ public class BarChartView extends View {
             float barTop = topPad + chartH * (1f - ratio);
             float barBottom = topPad + chartH;
 
-            barPaint.setColor(Color.parseColor(e.highlight ? "#7C3AED" : "#C4B5FD"));
+            barPaint.setColor(Color.parseColor(e.highlight ? "#A855F7" : "#5B21B6"));
             barRect.set(cx - barW / 2f, barTop, cx + barW / 2f, barBottom);
             canvas.drawRoundRect(barRect, 10f, 10f, barPaint);
 

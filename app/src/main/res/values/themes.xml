@@ -1,9 +1,9 @@
 <resources>
-    <style name="Theme.NeuroFocusAI" parent="Theme.Material3.Light.NoActionBar">
+    <style name="Theme.NeuroFocusAI" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">@color/nf_accent</item>
         <item name="colorOnPrimary">@android:color/white</item>
         <item name="android:windowBackground">@color/nf_bg</item>
         <item name="android:statusBarColor">@color/nf_bg</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">#140D2A</item>
     </style>
 </resources>

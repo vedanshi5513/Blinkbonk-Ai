@@ -44,6 +44,7 @@ import com.neurofocus.ai.nativebridge.NativeEngine;
 import com.neurofocus.ai.overlay.FocusPillService;
 import com.neurofocus.ai.ui.EyeYogaActivity;
 import com.neurofocus.ai.util.SettingsStore;
+import com.neurofocus.ai.voice.VoiceCoach;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -52,25 +53,41 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Foreground service (foregroundServiceType="camera", START_NOT_STICKY) running CameraX front camera
- * at 640x480 <=30fps with bundled Google ML Kit Face Detection + C++ NativeEngine,
- * streaming live Focus % and Blink Rate updates to MainActivity dashboard and notification.
+ * Foreground service running silent CameraX + ML Kit + C++ NativeEngine + VoiceCoach TTS + Stealth Floating Pill.
+ * Never saves camera frames to disk or uploads anything over network.
  */
 public class SessionService extends LifecycleService {
 
     public static final String ACTION_START_SESSION = "com.neurofocus.ai.START_SESSION";
     public static final String ACTION_STOP_SESSION = "com.neurofocus.ai.STOP_SESSION";
+    public static final String ACTION_SET_MODE = "com.neurofocus.ai.SET_MODE";
+    public static final String ACTION_SET_VOICE_MUTED = "com.neurofocus.ai.SET_VOICE_MUTED";
     public static final String ACTION_SNOOZE_5M = "com.neurofocus.ai.SNOOZE_5M";
     public static final String ACTION_RECORD_BREAK = "com.neurofocus.ai.RECORD_BREAK";
+
     public static final String EXTRA_SUBJECT = "subject";
+    public static final String EXTRA_MODE = "mode";
     public static final String EXTRA_TARGET_MINUTES = "target_minutes";
     public static final String EXTRA_CALIBRATE_ONLY = "calibrate_only";
+    public static final String EXTRA_VOICE_MUTED = "voice_muted";
 
     public static final String BROADCAST_LIVE_STATUS = "com.neurofocus.ai.LIVE_STATUS";
     public static final String EXTRA_FOCUS_PCT = "focus_pct";
     public static final String EXTRA_FATIGUE_PCT = "fatigue_pct";
     public static final String EXTRA_BLINK_RATE = "blink_rate";
+    public static final String EXTRA_TOTAL_BLINKS = "total_blinks";
     public static final String EXTRA_FACE_COUNT = "face_count";
+    public static final String EXTRA_STATUS_TEXT = "status_text";
+    public static final String EXTRA_EYE_STRAIN = "eye_strain";
+    public static final String EXTRA_COGNITIVE_LOAD = "cognitive_load";
+    public static final String EXTRA_FATIGUE_WARNING = "fatigue_warning";
+    public static final String EXTRA_INTRUDER_ALERT = "intruder_alert";
+    public static final String EXTRA_BLOCK_MINUTES = "block_minutes";
+    public static final String EXTRA_BREAK_MINUTES = "break_minutes";
+    public static final String EXTRA_BLOCK_ADAPTED = "block_adapted";
+    public static final String EXTRA_TEDDY_MOOD = "teddy_mood";
+    public static final String EXTRA_TEDDY_QUOTE = "teddy_quote";
+    public static final String EXTRA_ELAPSED_SEC = "elapsed_sec";
     public static final String EXTRA_SESSION_ACTIVE = "session_active";
     public static final String EXTRA_ERROR_MSG = "error_msg";
 
@@ -85,25 +102,38 @@ public class SessionService extends LifecycleService {
 
     private ProcessCameraProvider cameraProvider;
     private FaceLandmarkerHelper faceHelper;
+    private VoiceCoach voiceCoach;
     private long nativeHandle = 0L;
     private FocusScoreEngine scoreEngine;
 
-    private String currentSubject = "Study";
-    private int currentTargetMinutes = 50;
+    private String currentMode = "STUDY";
+    private String currentSubject = "Physics";
+    private int currentTargetMinutes = 180;
     private long sessionStartedAtMs = 0L;
     private int breakCount = 0;
+    private boolean hasSeenFaceOnce = false;
+    private boolean stopping = false;
 
     private final List<SampleEntity> rawSamples = Collections.synchronizedList(new ArrayList<>());
     private double focusSum = 0.0;
     private double fatigueSum = 0.0;
     private long sampleCount = 0;
+    private int latestFocusPct = 92;
+    private int latestTotalBlinks = 0;
 
     @Override
     public void onCreate() {
         super.onCreate();
         createNotificationChannels();
+        SettingsStore store = SettingsStore.getInstance(this);
         scoreEngine = new FocusScoreEngine();
-        scoreEngine.setSensitivity(SettingsStore.getInstance(this).getAlertSensitivity());
+        scoreEngine.setSensitivity(store.getAlertSensitivity());
+        currentMode = store.getFocusMode();
+        applyModeToEngine(currentMode);
+
+        voiceCoach = new VoiceCoach(this);
+        voiceCoach.setMuted(store.isVoiceMuted());
+
         nativeHandle = NativeEngine.create();
     }
 
@@ -116,14 +146,31 @@ public class SessionService extends LifecycleService {
 
         String action = intent.getAction();
         if (ACTION_START_SESSION.equals(action)) {
-            currentSubject = intent.getStringExtra(EXTRA_SUBJECT);
-            if (currentSubject == null || currentSubject.isEmpty()) currentSubject = "Study";
-            currentTargetMinutes = intent.getIntExtra(EXTRA_TARGET_MINUTES, 50);
-
-            startForegroundNotification("Blinkbonk · Detecting face...");
+            stopping = false;
+            String requestedMode = intent.getStringExtra(EXTRA_MODE);
+            if (requestedMode != null && !requestedMode.isEmpty()) {
+                currentMode = requestedMode;
+                applyModeToEngine(currentMode);
+            }
+            String reqSub = intent.getStringExtra(EXTRA_SUBJECT);
+            if (reqSub != null && !reqSub.isEmpty()) {
+                currentSubject = reqSub;
+            }
+            currentTargetMinutes = intent.getIntExtra(EXTRA_TARGET_MINUTES, 180);
+            voiceCoach.setMuted(SettingsStore.getInstance(this).isVoiceMuted());
+            startForegroundNotification("Blinkbonk · Stealth AI Ready");
             startPipeline();
         } else if (ACTION_STOP_SESSION.equals(action)) {
             finishAndStop();
+        } else if (ACTION_SET_MODE.equals(action)) {
+            String newMode = intent.getStringExtra(EXTRA_MODE);
+            if (newMode != null && !newMode.isEmpty()) {
+                currentMode = newMode;
+                applyModeToEngine(currentMode);
+            }
+        } else if (ACTION_SET_VOICE_MUTED.equals(action)) {
+            boolean muted = intent.getBooleanExtra(EXTRA_VOICE_MUTED, false);
+            voiceCoach.setMuted(muted);
         } else if (ACTION_SNOOZE_5M.equals(action)) {
             if (scoreEngine != null) {
                 scoreEngine.setAlertCardActive(false);
@@ -133,6 +180,23 @@ public class SessionService extends LifecycleService {
         }
 
         return START_NOT_STICKY;
+    }
+
+    private void applyModeToEngine(String modeStr) {
+        if (scoreEngine == null) return;
+        if ("SCREEN".equalsIgnoreCase(modeStr)) {
+            scoreEngine.setMode(FocusScoreEngine.FocusMode.SCREEN);
+        } else if ("BREAK".equalsIgnoreCase(modeStr)) {
+            scoreEngine.setMode(FocusScoreEngine.FocusMode.BREAK);
+        } else {
+            scoreEngine.setMode(FocusScoreEngine.FocusMode.STUDY);
+        }
+    }
+
+    private String readableModeName() {
+        if ("SCREEN".equalsIgnoreCase(currentMode)) return "Screen";
+        if ("BREAK".equalsIgnoreCase(currentMode)) return "Break";
+        return "Study";
     }
 
     private void startForegroundNotification(String contentText) {
@@ -153,7 +217,7 @@ public class SessionService extends LifecycleService {
         PendingIntent stopPi = PendingIntent.getService(this, 1, stopIntent, PendingIntent.FLAG_IMMUTABLE);
 
         return new NotificationCompat.Builder(this, CHANNEL_SESSION)
-                .setContentTitle("Blinkbonk AI")
+                .setContentTitle("Blinkbonk AI · " + currentSubject)
                 .setContentText(contentText)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setOngoing(true)
@@ -176,7 +240,13 @@ public class SessionService extends LifecycleService {
         fatigueSum = 0.0;
         sampleCount = 0;
         breakCount = 0;
+        latestFocusPct = 92;
+        latestTotalBlinks = 0;
+        hasSeenFaceOnce = false;
         scoreEngine.reset();
+        applyModeToEngine(currentMode);
+
+        voiceCoach.speakSessionStart();
 
         if (Settings.canDrawOverlays(this)) {
             startService(new Intent(this, FocusPillService.class));
@@ -186,10 +256,11 @@ public class SessionService extends LifecycleService {
             @Override
             public void onFaceMetricsReady(int faceCount,
                                            float eyeOpenProbability,
+                                           float browTension0to1,
                                            float headYawDeg,
                                            float headPitchDeg,
                                            long timestampMs) {
-                handleMlKitMetrics(faceCount, eyeOpenProbability, headYawDeg, headPitchDeg, timestampMs);
+                handleMlKitMetrics(faceCount, eyeOpenProbability, browTension0to1, headYawDeg, headPitchDeg, timestampMs);
             }
 
             @Override
@@ -204,7 +275,11 @@ public class SessionService extends LifecycleService {
             return;
         }
 
-        emitLiveBroadcast(92, 8, 0, 0, true);
+        String initStatus = "BREAK".equalsIgnoreCase(currentMode)
+                ? "Taking a break..."
+                : "Show your face to start";
+        emitLiveBroadcast(92, 8, 0, 0, 0, initStatus, "Low", "Low",
+                false, false, 25, 5, false, "HAPPY", "Show me your face so we can play!", 0, true);
         bindFrontCamera();
     }
 
@@ -248,18 +323,32 @@ public class SessionService extends LifecycleService {
 
     private void handleMlKitMetrics(int faceCount,
                                     float eyeOpenProb,
+                                    float browTension,
                                     float headYawDeg,
                                     float headPitchDeg,
                                     long timestampMs) {
-        if (nativeHandle == 0L) return;
+        if (nativeHandle == 0L || stopping) return;
+
+        if (faceCount > 0) {
+            hasSeenFaceOnce = true;
+        }
 
         float[] metrics = NativeEngine.updateFromMlKit(
-                nativeHandle, eyeOpenProb, headYawDeg, headPitchDeg, faceCount, timestampMs);
+                nativeHandle, eyeOpenProb, browTension, headYawDeg, headPitchDeg, faceCount, timestampMs);
         long wallNowMs = System.currentTimeMillis();
         FocusScoreEngine.Decision decision = scoreEngine.evaluate(metrics, wallNowMs);
         int blinkRate = Math.round(metrics[1]);
 
-        if (faceCount > 0) {
+        latestFocusPct = decision.focusPercent;
+        latestTotalBlinks = decision.totalBlinks;
+
+        String statusText = (!hasSeenFaceOnce && faceCount == 0 && !"BREAK".equalsIgnoreCase(currentMode))
+                ? "Show your face to start"
+                : decision.statusText;
+
+        boolean intruderAlert = (faceCount >= 2) || (decision.state == FocusScoreEngine.ActivityState.INTRUDER);
+
+        if (faceCount > 0 || "BREAK".equalsIgnoreCase(currentMode)) {
             focusSum += decision.focusPercent;
             fatigueSum += decision.fatiguePercent;
             sampleCount++;
@@ -277,13 +366,61 @@ public class SessionService extends LifecycleService {
             ));
         }
 
-        emitLiveBroadcast(decision.focusPercent, decision.fatiguePercent, blinkRate, faceCount, true);
+        // Voice AI Coach Triggers
+        switch (decision.voicePrompt) {
+            case BLINK_REMINDER_10S:
+                voiceCoach.speakBlinkReminder();
+                break;
+            case GOOD_FOCUS_2MIN:
+                voiceCoach.speakGoodFocus();
+                break;
+            case BROW_LOAD_20S:
+                voiceCoach.speakBrowLoadPrompt();
+                break;
+            case FATIGUE_WARNING:
+                voiceCoach.speakFatigueDrop(decision.focusDropPercent);
+                break;
+            case LOOKING_AWAY_10S:
+                voiceCoach.speakLookAwayAngry10s();
+                break;
+            case DISTRACTED_30S:
+                voiceCoach.speakLookingAway();
+                break;
+            case INTRUDER_ALERT:
+                voiceCoach.speakIntruderAlert();
+                break;
+            case SMART_BREAK_20MIN:
+                voiceCoach.speakSmartBreak();
+                breakBtnRecordAndLaunch();
+                break;
+            default:
+                break;
+        }
+
+        int elapsedSec = sessionStartedAtMs > 0 ? (int) Math.max(0L, (wallNowMs - sessionStartedAtMs) / 1000L) : 0;
+        emitLiveBroadcast(
+                decision.focusPercent,
+                decision.fatiguePercent,
+                blinkRate,
+                decision.totalBlinks,
+                faceCount,
+                statusText,
+                decision.eyeStrain.label,
+                decision.cognitiveLoad.label,
+                decision.fatigueWarning,
+                intruderAlert,
+                decision.blockMinutes,
+                decision.breakMinutes,
+                decision.blockAdapted,
+                decision.teddyMood.name(),
+                decision.teddyQuote,
+                elapsedSec,
+                true
+        );
 
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (nm != null) {
-            String notifText = faceCount == 0
-                    ? "Show your face to start"
-                    : "Focus: " + decision.focusPercent + "% · Blink Rate: " + blinkRate + "/min";
+            String notifText = statusText + " · Focus " + decision.focusPercent + "% · Blinks " + blinkRate + "/min";
             nm.notify(NOTIF_ID_SESSION, buildSessionNotification(notifText));
         }
 
@@ -291,8 +428,10 @@ public class SessionService extends LifecycleService {
             Intent pillUpdate = new Intent(this, FocusPillService.class);
             pillUpdate.setAction(FocusPillService.ACTION_UPDATE_METRICS);
             pillUpdate.putExtra(FocusPillService.EXTRA_FOCUS, decision.focusPercent);
+            pillUpdate.putExtra(FocusPillService.EXTRA_BLINK_RATE, blinkRate);
             pillUpdate.putExtra(FocusPillService.EXTRA_FATIGUE, decision.fatiguePercent);
-            pillUpdate.putExtra(FocusPillService.EXTRA_PAUSED, faceCount == 0);
+            pillUpdate.putExtra(FocusPillService.EXTRA_PAUSED,
+                    decision.state == FocusScoreEngine.ActivityState.PAUSED);
             startService(pillUpdate);
 
             if (decision.alertType != FocusScoreEngine.AlertType.NONE) {
@@ -308,11 +447,15 @@ public class SessionService extends LifecycleService {
         }
 
         if (decision.gestureAction == FocusScoreEngine.GestureAction.START_EYE_YOGA_BREAK) {
-            breakCount++;
-            Intent yoga = new Intent(this, EyeYogaActivity.class);
-            yoga.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(yoga);
+            breakBtnRecordAndLaunch();
         }
+    }
+
+    private void breakBtnRecordAndLaunch() {
+        breakCount++;
+        Intent yoga = new Intent(this, EyeYogaActivity.class);
+        yoga.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(yoga);
     }
 
     private void postAlertNotification(String message) {
@@ -320,7 +463,7 @@ public class SessionService extends LifecycleService {
         if (nm == null) return;
         Notification n = new NotificationCompat.Builder(this, CHANNEL_ALERTS)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle("Blinkbonk Check-In")
+                .setContentTitle("Blinkbonk AI Check-In")
                 .setContentText(message)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
@@ -329,22 +472,38 @@ public class SessionService extends LifecycleService {
     }
 
     private void finishAndStop() {
-        emitLiveBroadcast(92, 8, 0, 1, false);
+        if (stopping) return;
+        stopping = true;
+
+        if (cameraProvider != null) {
+            cameraProvider.unbindAll();
+        }
 
         final long endedAtMs = System.currentTimeMillis();
-        final float avgFocus = sampleCount > 0 ? (float) (focusSum / sampleCount) : 92f;
+        final float avgFocus = sampleCount > 0 ? (float) (focusSum / sampleCount) : latestFocusPct;
         final float avgFatigue = sampleCount > 0 ? (float) (fatigueSum / sampleCount) : 8f;
+        final int avgFocusInt = Math.round(avgFocus);
+        final int finalBlinks = latestTotalBlinks;
+        final String modeLabel = readableModeName();
         final List<SampleEntity> snapshot = new ArrayList<>(rawSamples);
+
+        int elapsedSec = sessionStartedAtMs > 0 ? (int) Math.max(0L, (endedAtMs - sessionStartedAtMs) / 1000L) : 0;
+        emitLiveBroadcast(avgFocusInt, Math.round(avgFatigue), 0, finalBlinks, 1,
+                "Party time!", "Low", "Low", false, false, 25, 5, false,
+                "PARTY", "Party time! Wah, super session!", elapsedSec, false);
+        voiceCoach.speakSessionSummary(avgFocusInt, finalBlinks);
 
         dbExecutor.execute(() -> {
             AppDatabase db = AppDatabase.getInstance(this);
             SessionEntity session = new SessionEntity(
                     currentSubject,
+                    modeLabel,
                     currentTargetMinutes,
                     sessionStartedAtMs > 0 ? sessionStartedAtMs : endedAtMs,
                     endedAtMs,
                     avgFocus,
                     avgFatigue,
+                    finalBlinks,
                     breakCount,
                     true
             );
@@ -357,17 +516,51 @@ public class SessionService extends LifecycleService {
                 db.sampleDao().insertAll(downsampled);
             }
 
-            mainHandler.post(this::stopSelf);
+            SettingsStore store = SettingsStore.getInstance(this);
+            SettingsStore.PlannerSnapshot cur = store.loadPlannerState();
+            int addMins = Math.max(1, elapsedSec / 60);
+            store.savePlannerState(currentSubject, currentTargetMinutes, cur.completedMinutes + addMins, 25, 5);
+
+            mainHandler.postDelayed(this::stopSelf, 4200L);
         });
     }
 
-    private void emitLiveBroadcast(int focusPct, int fatiguePct, int blinkRate, int faceCount, boolean active) {
+    private void emitLiveBroadcast(int focusPct,
+                                     int fatiguePct,
+                                     int blinkRate,
+                                     int totalBlinks,
+                                     int faceCount,
+                                     String statusText,
+                                     String eyeStrain,
+                                     String cognitiveLoad,
+                                     boolean fatigueWarning,
+                                     boolean intruderAlert,
+                                     int blockMin,
+                                     int breakMin,
+                                     boolean blockAdapted,
+                                     String teddyMood,
+                                     String teddyQuote,
+                                     int elapsedSec,
+                                     boolean active) {
         Intent b = new Intent(BROADCAST_LIVE_STATUS);
         b.setPackage(getPackageName());
         b.putExtra(EXTRA_FOCUS_PCT, focusPct);
         b.putExtra(EXTRA_FATIGUE_PCT, fatiguePct);
         b.putExtra(EXTRA_BLINK_RATE, blinkRate);
+        b.putExtra(EXTRA_TOTAL_BLINKS, totalBlinks);
         b.putExtra(EXTRA_FACE_COUNT, faceCount);
+        b.putExtra(EXTRA_STATUS_TEXT, statusText);
+        b.putExtra(EXTRA_EYE_STRAIN, eyeStrain);
+        b.putExtra(EXTRA_COGNITIVE_LOAD, cognitiveLoad);
+        b.putExtra(EXTRA_FATIGUE_WARNING, fatigueWarning);
+        b.putExtra(EXTRA_INTRUDER_ALERT, intruderAlert);
+        b.putExtra(EXTRA_BLOCK_MINUTES, blockMin);
+        b.putExtra(EXTRA_BREAK_MINUTES, breakMin);
+        b.putExtra(EXTRA_BLOCK_ADAPTED, blockAdapted);
+        b.putExtra(EXTRA_TEDDY_MOOD, teddyMood);
+        b.putExtra(EXTRA_TEDDY_QUOTE, teddyQuote);
+        b.putExtra(EXTRA_ELAPSED_SEC, elapsedSec);
+        b.putExtra(EXTRA_MODE, currentMode);
         b.putExtra(EXTRA_SESSION_ACTIVE, active);
         sendBroadcast(b);
     }
@@ -399,7 +592,7 @@ public class SessionService extends LifecycleService {
 
     @Override
     public void onDestroy() {
-        emitLiveBroadcast(92, 8, 0, 1, false);
+        mainHandler.removeCallbacksAndMessages(null);
         stopService(new Intent(this, FocusPillService.class));
         if (cameraProvider != null) {
             cameraProvider.unbindAll();
@@ -408,6 +601,10 @@ public class SessionService extends LifecycleService {
         if (faceHelper != null) {
             faceHelper.close();
             faceHelper = null;
+        }
+        if (voiceCoach != null) {
+            voiceCoach.shutdown();
+            voiceCoach = null;
         }
         if (nativeHandle != 0L) {
             NativeEngine.destroy(nativeHandle);

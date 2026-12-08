@@ -38,14 +38,14 @@ public class RingScoreView extends View {
 
     private void init() {
         trackPaint.setStyle(Paint.Style.STROKE);
-        trackPaint.setColor(Color.parseColor("#EDE9FE"));
+        trackPaint.setColor(Color.parseColor("#2E2057"));
 
         progressPaint.setStyle(Paint.Style.STROKE);
         progressPaint.setStrokeCap(Paint.Cap.ROUND);
-        progressPaint.setColor(Color.parseColor("#7C3AED"));
+        progressPaint.setColor(Color.parseColor("#8B5CF6"));
 
         centerBgPaint.setStyle(Paint.Style.FILL);
-        centerBgPaint.setColor(Color.parseColor("#E62E1065"));
+        centerBgPaint.setColor(Color.parseColor("#E61A1133"));
 
         textPaint.setColor(Color.WHITE);
         textPaint.setTextAlign(Paint.Align.CENTER);
@@ -54,7 +54,7 @@ public class RingScoreView extends View {
 
     public void setCompactMode(boolean compact) {
         this.compactMode = compact;
-        trackPaint.setColor(Color.parseColor(compact ? "#4C1D95" : "#EDE9FE"));
+        trackPaint.setColor(Color.parseColor("#2E2057"));
         invalidate();
     }
 

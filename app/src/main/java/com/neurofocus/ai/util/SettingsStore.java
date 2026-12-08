@@ -18,6 +18,8 @@ public final class SettingsStore {
 
     private static final Preferences.Key<Boolean> KEY_ONBOARDING_DONE = PreferencesKeys.booleanKey("onboarding_done");
     private static final Preferences.Key<Boolean> KEY_CALIBRATED = PreferencesKeys.booleanKey("calibrated");
+    private static final Preferences.Key<Boolean> KEY_VOICE_MUTED = PreferencesKeys.booleanKey("voice_muted");
+    private static final Preferences.Key<String> KEY_FOCUS_MODE = PreferencesKeys.stringKey("focus_mode");
     private static final Preferences.Key<Float> KEY_SENSITIVITY = PreferencesKeys.floatKey("alert_sensitivity");
 
     // Adaptive planner persistence across process death
@@ -26,6 +28,7 @@ public final class SettingsStore {
     private static final Preferences.Key<Integer> KEY_COMPLETED_MIN = PreferencesKeys.intKey("active_completed_min");
     private static final Preferences.Key<Integer> KEY_BLOCK_MIN = PreferencesKeys.intKey("active_block_min");
     private static final Preferences.Key<Integer> KEY_BREAK_MIN = PreferencesKeys.intKey("active_break_min");
+    private static final Preferences.Key<Integer> KEY_GAME_XP = PreferencesKeys.intKey("game_xp");
 
     private static volatile SettingsStore INSTANCE;
     private final RxDataStore<Preferences> dataStore;
@@ -52,6 +55,28 @@ public final class SettingsStore {
 
     public void setOnboardingDone(boolean done) {
         updateBoolean(KEY_ONBOARDING_DONE, done);
+    }
+
+    public boolean isVoiceMuted() {
+        Boolean val = dataStore.data().firstOrError().map(p -> p.get(KEY_VOICE_MUTED)).onErrorReturnItem(false).blockingGet();
+        return Boolean.TRUE.equals(val);
+    }
+
+    public void setVoiceMuted(boolean muted) {
+        updateBoolean(KEY_VOICE_MUTED, muted);
+    }
+
+    public String getFocusMode() {
+        String val = dataStore.data().firstOrError().map(p -> p.get(KEY_FOCUS_MODE)).onErrorReturnItem("STUDY").blockingGet();
+        return val != null ? val : "STUDY";
+    }
+
+    public void setFocusMode(String mode) {
+        dataStore.updateDataAsync(prefs -> {
+            MutablePreferences mutable = prefs.toMutablePreferences();
+            mutable.set(KEY_FOCUS_MODE, mode != null ? mode : "STUDY");
+            return Single.just(mutable);
+        }).ignoreElement().onErrorComplete().blockingAwait();
     }
 
     public boolean isCalibrated() {
@@ -103,6 +128,21 @@ public final class SettingsStore {
                     brk != null ? brk : 5
             );
         }).onErrorReturnItem(new PlannerSnapshot("Physics", 50, 0, 25, 5)).blockingGet();
+    }
+
+    public int getGameXp() {
+        Integer val = dataStore.data().firstOrError().map(p -> p.get(KEY_GAME_XP)).onErrorReturnItem(0).blockingGet();
+        return val != null ? Math.max(0, val) : 0;
+    }
+
+    public int addGameXp(int delta) {
+        int next = Math.max(0, getGameXp() + delta);
+        dataStore.updateDataAsync(prefs -> {
+            MutablePreferences mutable = prefs.toMutablePreferences();
+            mutable.set(KEY_GAME_XP, next);
+            return Single.just(mutable);
+        }).ignoreElement().onErrorComplete().blockingAwait();
+        return next;
     }
 
     public void clearAllPreferences() {

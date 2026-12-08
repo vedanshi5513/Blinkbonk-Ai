@@ -5,11 +5,12 @@ import android.content.Intent;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.CountDownTimer;
+import android.view.Gravity;
 import android.view.View;
-import android.widget.Button;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -18,9 +19,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.neurofocus.ai.session.SessionService;
 
 /**
- * 20-20-20 Eye-Yoga mini-game break screen.
- * Animates a glowing dot along near -> far -> left -> right gaze targets for 20 seconds
- * and tracks pupil/iris alignment seconds with a Skip option.
+ * Dark Purple Premium 20-second eye break screen ("look far away").
  */
 public class EyeYogaActivity extends AppCompatActivity {
 
@@ -36,33 +35,59 @@ public class EyeYogaActivity extends AppCompatActivity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.parseColor("#0F172A"));
-        root.setPadding(dp(20), dp(24), dp(20), dp(24));
+        root.setBackgroundColor(Color.parseColor("#0D081D"));
+        root.setPadding(dp(20), dp(28), dp(20), dp(28));
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        card.setPadding(dp(22), dp(26), dp(22), dp(24));
+        card.setElevation(dp(8));
+        GradientDrawable cardBg = new GradientDrawable();
+        cardBg.setCornerRadius(dp(30));
+        cardBg.setColor(Color.parseColor("#1B1236"));
+        cardBg.setStroke(dp(1), Color.parseColor("#33245E"));
+        card.setBackground(cardBg);
 
         headerText = new TextView(this);
-        headerText.setText("20-20-20 Eye-Yoga Break (20s)");
+        headerText.setText("20-Second Eye Break");
         headerText.setTextColor(Color.WHITE);
-        headerText.setTextSize(20f);
-        headerText.setTypeface(null, android.graphics.Typeface.BOLD);
-        root.addView(headerText);
+        headerText.setTextSize(22f);
+        headerText.setTypeface(Typeface.create("sans-serif-rounded", Typeface.BOLD));
+        headerText.setGravity(Gravity.CENTER);
+        card.addView(headerText);
 
         statusText = new TextView(this);
-        statusText.setText("Follow the glowing orb: Near -> Far -> Left -> Right");
-        statusText.setTextColor(Color.parseColor("#93C5FD"));
+        statusText.setText("Look far away and follow the glowing purple orb");
+        statusText.setTextColor(Color.parseColor("#C4B5FD"));
         statusText.setTextSize(14f);
-        statusText.setPadding(0, dp(6), 0, dp(12));
-        root.addView(statusText);
+        statusText.setGravity(Gravity.CENTER);
+        statusText.setPadding(0, dp(6), 0, dp(16));
+        card.addView(statusText);
 
         yogaView = new EyeYogaCanvasView(this);
-        LinearLayout.LayoutParams canvasLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
-        root.addView(yogaView, canvasLp);
+        card.addView(yogaView, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(260)));
 
-        Button skipBtn = new Button(this);
-        skipBtn.setText("Skip Break");
+        TextView skipBtn = new TextView(this);
+        skipBtn.setText("Done / Back");
+        skipBtn.setTextSize(15f);
+        skipBtn.setTextColor(Color.WHITE);
+        skipBtn.setTypeface(Typeface.create("sans-serif-rounded", Typeface.BOLD));
+        skipBtn.setGravity(Gravity.CENTER);
+        GradientDrawable btnBg = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{Color.parseColor("#8B5CF6"), Color.parseColor("#6D28D9")}
+        );
+        btnBg.setCornerRadius(dp(999));
+        skipBtn.setBackground(btnBg);
         skipBtn.setOnClickListener(v -> finish());
-        root.addView(skipBtn);
+        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(52));
+        btnLp.topMargin = dp(18);
+        card.addView(skipBtn, btnLp);
 
+        root.addView(card);
         setContentView(root);
         startBreakSession();
     }
@@ -76,16 +101,16 @@ public class EyeYogaActivity extends AppCompatActivity {
             @Override
             public void onTick(long millisUntilFinished) {
                 int elapsed = 20 - (int) (millisUntilFinished / 1000L);
-                String phase = elapsed < 5 ? "Near Focus" : (elapsed < 10 ? "Far Gaze" : (elapsed < 15 ? "Left Sweep" : "Right Sweep"));
+                String phase = elapsed < 5 ? "Look Far Away" : (elapsed < 10 ? "Soft Blink" : (elapsed < 15 ? "Left Gaze" : "Right Gaze"));
                 yogaView.setStep(elapsed);
                 followedSeconds++;
-                statusText.setText("Phase: " + phase + " · " + (millisUntilFinished / 1000L) + "s left");
+                statusText.setText(phase + " · " + (millisUntilFinished / 1000L) + "s left");
             }
 
             @Override
             public void onFinish() {
-                headerText.setText("Eye-Yoga Complete!");
-                statusText.setText("Followed " + Math.min(20, followedSeconds) + "/20 sec. Eyes refreshed.");
+                headerText.setText("Eyes Refreshed!");
+                statusText.setText("Great job resting your eyes for " + Math.min(20, followedSeconds) + " seconds.");
                 yogaView.setCompleted();
             }
         }.start();
@@ -112,11 +137,11 @@ public class EyeYogaActivity extends AppCompatActivity {
 
         EyeYogaCanvasView(Context context) {
             super(context);
-            glowPaint.setColor(Color.parseColor("#333B82F6"));
-            corePaint.setColor(Color.parseColor("#60A5FA"));
+            glowPaint.setColor(Color.parseColor("#448B5CF6"));
+            corePaint.setColor(Color.parseColor("#A855F7"));
             ringPaint.setStyle(Paint.Style.STROKE);
-            ringPaint.setStrokeWidth(4f);
-            ringPaint.setColor(Color.parseColor("#1E293B"));
+            ringPaint.setStrokeWidth(6f);
+            ringPaint.setColor(Color.parseColor("#2E2057"));
         }
 
         void setStep(int s) {
@@ -126,7 +151,8 @@ public class EyeYogaActivity extends AppCompatActivity {
 
         void setCompleted() {
             this.completed = true;
-            corePaint.setColor(Color.parseColor("#22C55E"));
+            corePaint.setColor(Color.parseColor("#10B981"));
+            glowPaint.setColor(Color.parseColor("#3310B981"));
             invalidate();
         }
 
@@ -144,16 +170,16 @@ public class EyeYogaActivity extends AppCompatActivity {
             float radius = 34f;
             if (!completed) {
                 if (step < 5) {
-                    radius = 52f; // Near
+                    radius = 24f;
                 } else if (step < 10) {
-                    radius = 22f; // Far
+                    radius = 48f;
                 } else if (step < 15) {
-                    x = w * 0.22f; // Left
+                    x = w * 0.24f;
                 } else {
-                    x = w * 0.78f; // Right
+                    x = w * 0.76f;
                 }
             }
-            canvas.drawCircle(x, y, radius * 1.9f, glowPaint);
+            canvas.drawCircle(x, y, radius * 1.8f, glowPaint);
             canvas.drawCircle(x, y, radius, corePaint);
         }
     }

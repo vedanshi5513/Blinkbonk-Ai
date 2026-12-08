@@ -39,6 +39,7 @@ void SignalEngine::calibrate(const float* landmarks, int floatCount) {
 }
 
 std::vector<float> SignalEngine::updateFromMlKit(float eyeOpenProb,
+                                                float browTension,
                                                 float headYawDeg,
                                                 float headPitchDeg,
                                                 int faceCount,
@@ -46,11 +47,21 @@ std::vector<float> SignalEngine::updateFromMlKit(float eyeOpenProb,
     if (faceCount <= 0) {
         metrics_[6] = 0.0f;
         metrics_[9] = 0.0f;
-        metrics_[8] = std::max(0.0f, metrics_[8] * 0.92f);
-        metrics_[7] = std::min(1.0f, 1.0f - metrics_[8]);
+        metrics_[10] = static_cast<float>(totalBlinks_);
         return getMetrics();
     }
 
+    float motionScore = 0.0f;
+    if (hasPrevPose_) {
+        float dYaw = std::fabs(headYawDeg - prevYawDeg_);
+        float dPitch = std::fabs(headPitchDeg - prevPitchDeg_);
+        motionScore = std::clamp((dYaw + dPitch) / 18.0f, 0.0f, 1.0f);
+    }
+    prevYawDeg_ = headYawDeg;
+    prevPitchDeg_ = headPitchDeg;
+    hasPrevPose_ = true;
+
+    const float clampedBrow = std::clamp(browTension, 0.0f, 1.0f);
     const float openProb = eyeOpenProb >= 0.0f ? std::clamp(eyeOpenProb, 0.0f, 1.0f) : 0.85f;
     const float earProxy = 0.16f + 0.18f * openProb;
     const bool eyeClosed = openProb < 0.35f;
@@ -70,6 +81,8 @@ std::vector<float> SignalEngine::updateFromMlKit(float eyeOpenProb,
         const int64_t durationMs = std::max<int64_t>(40, timestampMs - blinkStartMs_);
         if (blinkClosedFrames_ >= 1 && (blinkClosedFrames_ <= 10 || durationMs <= 500)) {
             lastBlinkDurationMs_ = static_cast<float>(durationMs);
+            totalBlinks_++;
+            lastBlinkCompletedMs_ = timestampMs;
             blinkTimestampsMs_.push_back(timestampMs);
 
             if (blinkTimestampsMs_.size() >= 2) {
@@ -100,7 +113,7 @@ std::vector<float> SignalEngine::updateFromMlKit(float eyeOpenProb,
         }
     }
 
-    window60s_.push_back({timestampMs, earProxy, 0.12f, eyeClosed});
+    window60s_.push_back({timestampMs, earProxy, clampedBrow, eyeClosed});
     while (!window60s_.empty() && (timestampMs - window60s_.front().timestampMs) > kWindowMs) {
         window60s_.pop_front();
     }
@@ -114,31 +127,35 @@ std::vector<float> SignalEngine::updateFromMlKit(float eyeOpenProb,
     const float blinkRatePerMin = (static_cast<float>(blinkTimestampsMs_.size()) * 60000.0f) / static_cast<float>(spanMs);
 
     int closedCount = 0;
+    float browSum = 0.0f;
     for (const auto& s : window60s_) {
         if (s.eyeClosed) closedCount++;
+        browSum += s.browTension;
     }
     const float perclos = window60s_.empty() ? 0.0f : static_cast<float>(closedCount) / static_cast<float>(window60s_.size());
+    const float avgBrowTension = window60s_.empty() ? clampedBrow : (browSum / static_cast<float>(window60s_.size()));
 
     const float perclosFatigue = std::clamp(perclos / 0.25f, 0.0f, 1.0f);
     const float blinkDurFatigue = std::clamp((lastBlinkDurationMs_ - 190.0f) / 220.0f, 0.0f, 1.0f);
-    const float blinkRateFatigue = std::clamp((blinkRatePerMin - 22.0f) / 18.0f, 0.0f, 1.0f);
+    const float blinkRateFatigue = std::clamp((blinkRatePerMin - 24.0f) / 18.0f, 0.0f, 1.0f);
     const float fatigueIndex = std::clamp(
-        0.50f * perclosFatigue + 0.30f * blinkDurFatigue + 0.20f * blinkRateFatigue,
+        0.40f * perclosFatigue + 0.25f * blinkDurFatigue + 0.15f * blinkRateFatigue + 0.20f * avgBrowTension,
         0.0f, 1.0f);
 
-    const float yawPenalty = std::clamp((std::fabs(headYawDeg) - 20.0f) / 25.0f, 0.0f, 1.0f) * 0.45f;
-    const float focusScore = std::clamp(1.0f - (0.72f * fatigueIndex + yawPenalty), 0.0f, 1.0f);
+    const float yawPenalty = std::clamp((std::fabs(headYawDeg) - 25.0f) / 25.0f, 0.0f, 1.0f) * 0.40f;
+    const float focusScore = std::clamp(1.0f - (0.65f * fatigueIndex + yawPenalty), 0.0f, 1.0f);
 
     metrics_[0] = earProxy;
     metrics_[1] = blinkRatePerMin;
     metrics_[2] = lastBlinkDurationMs_;
-    metrics_[3] = 0.12f;
+    metrics_[3] = std::clamp(0.75f * avgBrowTension + 0.25f * motionScore, 0.0f, 1.0f);
     metrics_[4] = headYawDeg;
     metrics_[5] = headPitchDeg;
     metrics_[6] = static_cast<float>(faceCount);
     metrics_[7] = fatigueIndex;
     metrics_[8] = focusScore;
     metrics_[9] = gestureCode;
+    metrics_[10] = static_cast<float>(totalBlinks_);
 
     return getMetrics();
 }
@@ -193,6 +210,8 @@ std::vector<float> SignalEngine::update(const float* landmarks,
         const int64_t durationMs = std::max<int64_t>(33, timestampMs - blinkStartMs_);
         if (blinkClosedFrames_ >= 1 && (blinkClosedFrames_ <= 8 || durationMs <= 450)) {
             lastBlinkDurationMs_ = static_cast<float>(durationMs);
+            totalBlinks_++;
+            lastBlinkCompletedMs_ = timestampMs;
             blinkTimestampsMs_.push_back(timestampMs);
 
             if (blinkTimestampsMs_.size() >= 2) {
@@ -265,6 +284,7 @@ std::vector<float> SignalEngine::update(const float* landmarks,
     metrics_[7] = fatigueIndex;
     metrics_[8] = focusScore;
     metrics_[9] = gestureCode;
+    metrics_[10] = static_cast<float>(totalBlinks_);
 
     return getMetrics();
 }

@@ -14,7 +14,7 @@ namespace neurofocus {
 class SignalEngine {
 public:
     static constexpr int kLandmarkFloatsPerFace = 478 * 3;
-    static constexpr int kMetricCount = 10;
+    static constexpr int kMetricCount = 11;
 
     SignalEngine();
 
@@ -27,6 +27,7 @@ public:
                               int64_t timestampMs);
 
     std::vector<float> updateFromMlKit(float eyeOpenProb,
+                                       float browTension,
                                        float headYawDeg,
                                        float headPitchDeg,
                                        int faceCount,
@@ -56,10 +57,15 @@ private:
     int blinkClosedFrames_ = 0;
     int64_t blinkStartMs_ = 0;
     float lastBlinkDurationMs_ = 160.0f;
+    int totalBlinks_ = 0;
+    int64_t lastBlinkCompletedMs_ = 0;
     std::deque<int64_t> blinkTimestampsMs_;
     int64_t lastDoubleBlinkEmitMs_ = -10000;
 
-    // Nod gesture state machine (pitch down -> return up within 700ms)
+    // Head motion & nod gesture tracking
+    float prevYawDeg_ = 0.0f;
+    float prevPitchDeg_ = 0.0f;
+    bool hasPrevPose_ = false;
     bool nodDownDetected_ = false;
     int64_t nodDownStartMs_ = 0;
     int64_t lastNodEmitMs_ = -10000;
@@ -69,8 +75,9 @@ private:
 
     // Latest packed metrics:
     // { ear, blinkRatePerMin, blinkDurationMs, browTension0to1,
-    //   headYawDeg, headPitchDeg, faceCount, fatigueIndex0to1, focusScore0to1, gestureCode }
-    float metrics_[kMetricCount] = {0.30f, 0.0f, 160.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.08f, 0.92f, 0.0f};
+    //   headYawDeg, headPitchDeg, faceCount, fatigueIndex0to1,
+    //   focusScore0to1, gestureCode, totalBlinks }
+    float metrics_[kMetricCount] = {0.30f, 0.0f, 160.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.08f, 0.92f, 0.0f, 0.0f};
 };
 
 } // namespace neurofocus

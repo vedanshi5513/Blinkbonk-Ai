@@ -26,7 +26,7 @@ export const EyeBreakView: React.FC = () => {
       : elapsed < 5
         ? 'Look Near'
         : elapsed < 10
-          ? 'Look Far'
+          ? 'Look Far Away'
           : elapsed < 15
             ? 'Look Left'
             : 'Look Right';
@@ -41,21 +41,21 @@ export const EyeBreakView: React.FC = () => {
   const orbSize = elapsed < 5 ? 'w-14 h-14' : elapsed < 10 ? 'w-7 h-7' : 'w-10 h-10';
 
   return (
-    <div className="bg-white rounded-[32px] p-6 shadow-[0_14px_36px_-10px_rgba(109,40,217,0.18)] flex flex-col items-center space-y-5">
+    <div className="bg-[#1B1236] border border-[#33245E] rounded-[30px] p-6 shadow-2xl flex flex-col items-center space-y-5">
       <div className="flex items-center gap-4">
         <BlinkbonkMascot winking={status !== 'paused'} sizeClass="w-16 h-16" />
         <div>
-          <div className="text-3xl font-extrabold text-[#2D1E4F] font-display tabular-nums">
+          <div className="text-3xl font-extrabold text-white font-display tabular-nums">
             {20 - elapsed}s
           </div>
-          <div className="text-xs font-bold text-[#7C3AED]">{phaseText}</div>
+          <div className="text-xs font-bold text-purple-300">{phaseText}</div>
         </div>
       </div>
 
-      <div className="relative w-full h-44 rounded-3xl bg-[#F5F0FF] border border-[#DDD6FE] flex items-center justify-center overflow-hidden">
-        <div className="w-32 h-32 rounded-full border-2 border-[#DDD6FE]" />
+      <div className="relative w-full h-44 rounded-3xl bg-[#140D2A] border border-[#33245E] flex items-center justify-center overflow-hidden">
+        <div className="w-32 h-32 rounded-full border-2 border-[#33245E]" />
         <div
-          className={`absolute rounded-full bg-gradient-to-tr from-[#7C3AED] to-[#A855F7] shadow-[0_0_24px_rgba(124,58,237,0.45)] transition-all duration-500 ${orbSize} ${orbOffset}`}
+          className={`absolute rounded-full bg-gradient-to-tr from-[#7C3AED] to-[#C084FC] shadow-[0_0_28px_rgba(168,85,247,0.6)] transition-all duration-500 ${orbSize} ${orbOffset}`}
         />
       </div>
 
@@ -77,7 +77,7 @@ export const EyeBreakView: React.FC = () => {
           type="button"
           onClick={() => setStatus('paused')}
           disabled={status !== 'running'}
-          className="min-h-[46px] px-5 rounded-full bg-[#EDE9FE] text-[#6D28D9] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45"
+          className="min-h-[46px] px-5 rounded-full bg-[#2E2057] text-purple-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45"
         >
           <Pause className="w-3.5 h-3.5" />
           <span>Pause</span>
@@ -89,7 +89,7 @@ export const EyeBreakView: React.FC = () => {
             setStatus('ready');
             setElapsed(0);
           }}
-          className="min-h-[46px] px-5 rounded-full bg-[#F5F0FF] text-[#6B5B8A] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+          className="min-h-[46px] px-5 rounded-full bg-[#251948] text-slate-300 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
         >
           <RotateCcw className="w-3.5 h-3.5" />
           <span>Reset</span>

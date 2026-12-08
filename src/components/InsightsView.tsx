@@ -1,21 +1,51 @@
 import React, { useState } from 'react';
-import { Download, Trash2 } from 'lucide-react';
-import { formatDurationClock, type FocusSessionRecord } from '../utils/signalMath';
+import { Award, Download, Flame, Sparkles, Star, Trash2 } from 'lucide-react';
+import {
+  badgeForStreak,
+  buildSevenDayDemoHistory,
+  computeStreakDays,
+  formatDurationClock,
+  type FocusSessionRecord,
+} from '../utils/signalMath';
 
 interface InsightsViewProps {
   history: FocusSessionRecord[];
+  onLoadSampleHistory: (records: FocusSessionRecord[]) => void;
   onClearHistory: () => void;
 }
 
-export const InsightsView: React.FC<InsightsViewProps> = ({ history, onClearHistory }) => {
+export const InsightsView: React.FC<InsightsViewProps> = ({
+  history,
+  onLoadSampleHistory,
+  onClearHistory,
+}) => {
   const [notice, setNotice] = useState<string | null>(null);
+
+  const streakDays = computeStreakDays(history);
+  const badge = badgeForStreak(streakDays);
+
+  const today = new Date();
+  const todaySessions = history.filter((s) => {
+    const d = new Date(s.timestamp);
+    return (
+      d.getFullYear() === today.getFullYear() &&
+      d.getMonth() === today.getMonth() &&
+      d.getDate() === today.getDate()
+    );
+  });
 
   const avgFocus =
     history.length > 0
       ? Math.round(history.reduce((sum, s) => sum + s.avgFocus, 0) / history.length)
       : 92;
 
+  const todaySeconds = todaySessions.reduce((sum, s) => sum + s.durationSeconds, 0);
   const totalSeconds = history.reduce((sum, s) => sum + s.durationSeconds, 0);
+
+  const bestSession = history.reduce<FocusSessionRecord | null>(
+    (best, cur) => (!best || cur.avgFocus > best.avgFocus ? cur : best),
+    null
+  );
 
   const downloadShareCard = () => {
     const canvas = document.createElement('canvas');
@@ -24,58 +54,58 @@ export const InsightsView: React.FC<InsightsViewProps> = ({ history, onClearHist
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.fillStyle = '#E8E0F5';
+    ctx.fillStyle = '#0D081D';
     ctx.fillRect(0, 0, 1080, 1920);
 
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = '#1B1236';
     ctx.beginPath();
     ctx.roundRect(72, 180, 936, 1520, 64);
     ctx.fill();
 
-    ctx.fillStyle = '#2D1E4F';
+    ctx.fillStyle = '#FFFFFF';
     ctx.font = '700 68px "Fredoka", sans-serif';
-    ctx.fillText('Blinkbonk', 132, 320);
+    ctx.fillText('Blinkbonk AI', 132, 320);
 
-    ctx.fillStyle = '#6B5B8A';
+    ctx.fillStyle = '#C4B5FD';
     ctx.font = '600 38px "Nunito", sans-serif';
-    ctx.fillText('Weekly Focus Summary', 132, 386);
+    ctx.fillText(`Daily Report · ${badge}`, 132, 386);
 
     const cx = 540;
     const cy = 740;
     const r = 210;
     ctx.lineWidth = 40;
-    ctx.strokeStyle = '#EDE9FE';
+    ctx.strokeStyle = '#2E2057';
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = '#7C3AED';
+    ctx.strokeStyle = '#8B5CF6';
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + (avgFocus / 100) * Math.PI * 2);
     ctx.stroke();
 
-    ctx.fillStyle = '#2D1E4F';
+    ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'center';
     ctx.font = '800 128px "Nunito", sans-serif';
     ctx.fillText(`${avgFocus}%`, cx, cy + 40);
 
-    ctx.fillStyle = '#6D28D9';
+    ctx.fillStyle = '#C4B5FD';
     ctx.font = '700 36px "Nunito", sans-serif';
-    ctx.fillText('GREAT FOCUS!', cx, cy + 106);
+    ctx.fillText(`${streakDays} DAY STREAK`, cx, cy + 106);
 
     ctx.textAlign = 'left';
     const rows = [
       ['TOTAL FOCUS TIME', `${Math.round(totalSeconds / 60)} mins`],
-      ['SESSIONS COMPLETED', `${history.length}`],
-      ['PRIVACY', '100% On-Device'],
+      ['BEST SESSION', bestSession ? `${bestSession.avgFocus}% · ${bestSession.subject}` : '--'],
+      ['SESSIONS SAVED', `${history.length}`],
     ];
     rows.forEach(([label, val], idx) => {
       const y = 1140 + idx * 165;
-      ctx.fillStyle = '#6B5B8A';
+      ctx.fillStyle = '#C4B5FD';
       ctx.font = '700 32px "Nunito", sans-serif';
       ctx.fillText(label, 132, y);
-      ctx.fillStyle = '#2D1E4F';
+      ctx.fillStyle = '#FFFFFF';
       ctx.font = '800 54px "Fredoka", sans-serif';
       ctx.fillText(val, 132, y + 62);
     });
@@ -83,76 +113,166 @@ export const InsightsView: React.FC<InsightsViewProps> = ({ history, onClearHist
     const url = canvas.toDataURL('image/png');
     const a = document.createElement('a');
     a.href = url;
-    a.download = `blinkbonk-summary-${avgFocus}pct.png`;
+    a.download = `blinkbonk-daily-report-${avgFocus}pct.png`;
     a.click();
-    setNotice('Focus card saved as PNG.');
+    setNotice('Daily report saved as PNG.');
     window.setTimeout(() => setNotice(null), 2600);
   };
 
   return (
-    <div className="max-w-md mx-auto w-full space-y-4">
-      <div className="bg-white rounded-[32px] p-6 shadow-[0_14px_36px_-10px_rgba(109,40,217,0.18)] space-y-5">
+    <div className="max-w-md mx-auto w-full space-y-3.5">
+      {/* Streak & Badges Card */}
+      <div className="bg-[#1B1236] border border-[#33245E] rounded-[24px] px-5 py-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-[#251948] flex items-center justify-center text-[#A855F7]">
+            <Flame className="w-6 h-6" />
+          </div>
+          <div>
+            <div className="text-xs font-semibold text-purple-300">Daily Streak</div>
+            <div className="text-lg font-extrabold text-white font-display">
+              {streakDays} {streakDays === 1 ? 'Day' : 'Days'}
+            </div>
+          </div>
+        </div>
+
+        <div className="px-3.5 py-2 rounded-full bg-[#6D28D9] text-white text-xs font-extrabold font-display flex items-center gap-1.5">
+          {badge === 'Super Star' ? (
+            <Sparkles className="w-4 h-4" />
+          ) : badge === 'Star Badge' ? (
+            <Star className="w-4 h-4" />
+          ) : (
+            <Award className="w-4 h-4" />
+          )}
+          <span>
+            {badge === 'Super Star'
+              ? 'Super Star (7d+)'
+              : badge === 'Star Badge'
+              ? 'Star Badge (3d+)'
+              : 'Starter'}
+          </span>
+        </div>
+      </div>
+
+      {/* Daily Report Card */}
+      <div className="bg-[#1B1236] border border-[#33245E] rounded-[28px] p-5 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-xl font-bold text-[#2D1E4F] font-display">Focus Stats</h2>
-            <p className="text-xs font-semibold text-[#6B5B8A]">
+            <h2 className="text-xl font-bold text-white font-display">Daily Report Card</h2>
+            <p className="text-xs font-semibold text-purple-300">
               {history.length} sessions · {formatDurationClock(totalSeconds)} total
             </p>
           </div>
-          <div className="text-2xl font-extrabold text-[#7C3AED] font-display tabular-nums">
+          <div className="text-2xl font-extrabold text-[#A855F7] font-display tabular-nums">
             {avgFocus}%
           </div>
         </div>
 
+        <div className="grid grid-cols-2 gap-2.5">
+          <div className="bg-[#251948] rounded-2xl p-3">
+            <div className="text-[11px] font-semibold text-purple-300">Today Focus Time</div>
+            <div className="text-base font-extrabold text-white font-display mt-0.5">
+              {Math.max(0, Math.round(todaySeconds / 60))} mins
+            </div>
+          </div>
+          <div className="bg-[#251948] rounded-2xl p-3">
+            <div className="text-[11px] font-semibold text-purple-300">Best Session</div>
+            <div className="text-base font-extrabold text-white font-display mt-0.5">
+              {bestSession ? `${bestSession.avgFocus}% · ${bestSession.subject}` : '--'}
+            </div>
+          </div>
+        </div>
+
         {notice && (
-          <div className="px-4 py-2.5 rounded-2xl bg-[#EDE9FE] text-xs font-bold text-[#6D28D9]">
+          <div className="px-4 py-2 rounded-2xl bg-[#2E2057] text-xs font-bold text-purple-200">
             {notice}
           </div>
         )}
 
         {history.length === 0 ? (
-          <div className="h-44 flex items-center justify-center text-sm font-semibold text-[#6B5B8A] text-center">
+          <div className="h-36 flex items-center justify-center text-sm font-semibold text-purple-300 text-center">
             No sessions yet. Start a session on Home!
           </div>
         ) : (
-          <div className="flex items-end justify-between gap-3 h-44 pt-4">
+          <div className="flex items-end justify-between gap-2.5 h-36 pt-3">
             {history.slice(-7).map((item) => (
-              <div key={item.id} className="flex-1 flex flex-col items-center gap-1.5">
-                <span className="text-[11px] font-bold tabular-nums text-[#2D1E4F]">
+              <div key={item.id} className="flex-1 flex flex-col items-center gap-1">
+                <span className="text-[11px] font-bold tabular-nums text-white">
                   {item.avgFocus}%
                 </span>
-                <div className="w-full max-w-[36px] bg-[#EDE9FE] rounded-full h-28 flex items-end overflow-hidden">
+                <div className="w-full max-w-[34px] bg-[#2E2057] rounded-full h-24 flex items-end overflow-hidden">
                   <div
-                    className="w-full rounded-full bg-gradient-to-t from-[#7C3AED] to-[#A855F7]"
+                    className="w-full rounded-full bg-gradient-to-t from-[#7C3AED] to-[#C084FC]"
                     style={{ height: `${Math.max(16, item.avgFocus)}%` }}
                   />
                 </div>
-                <span className="text-[11px] font-semibold text-[#6B5B8A]">{item.dateLabel}</span>
+                <span className="text-[11px] font-semibold text-purple-300">{item.dateLabel}</span>
               </div>
             ))}
           </div>
         )}
 
-        <div className="space-y-2.5 pt-2">
+        <div className="space-y-2 pt-1">
           <button
             type="button"
             onClick={downloadShareCard}
-            className="w-full min-h-[48px] rounded-full bg-gradient-to-r from-[#8B5CF6] to-[#6D28D9] text-white text-sm font-bold font-display flex items-center justify-center gap-2 cursor-pointer shadow-md"
+            className="w-full min-h-[46px] rounded-full bg-gradient-to-r from-[#8B5CF6] to-[#6D28D9] text-white text-sm font-bold font-display flex items-center justify-center gap-2 cursor-pointer shadow-md"
           >
             <Download className="w-4 h-4" />
-            <span>Share Focus Card</span>
+            <span>Share Daily Report</span>
           </button>
 
           <button
             type="button"
-            onClick={onClearHistory}
-            disabled={history.length === 0}
-            className="w-full min-h-[44px] rounded-full bg-[#F5F0FF] text-[#6D28D9] disabled:opacity-45 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+            onClick={() => onLoadSampleHistory(buildSevenDayDemoHistory())}
+            className="w-full min-h-[42px] rounded-full bg-[#2E2057] text-purple-200 text-xs font-bold cursor-pointer"
           >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span>Clear Stats</span>
+            Load Sample Week (7-Day Streak)
           </button>
         </div>
+      </div>
+
+      {/* Session History List */}
+      <div className="bg-[#1B1236] border border-[#33245E] rounded-[28px] p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-lg font-bold text-white font-display">Session History</h3>
+          {history.length > 0 && (
+            <button
+              type="button"
+              onClick={onClearHistory}
+              className="text-xs font-bold text-rose-400 flex items-center gap-1 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Clear</span>
+            </button>
+          )}
+        </div>
+
+        {history.length === 0 ? (
+          <p className="text-xs font-semibold text-purple-300">
+            Completed sessions with subject, mode, focus score, and blinks appear here.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {[...history].reverse().slice(0, 10).map((item) => (
+              <div
+                key={item.id}
+                className="rounded-2xl bg-[#251948] px-3.5 py-2.5 flex items-center justify-between gap-2"
+              >
+                <div>
+                  <div className="text-sm font-bold text-white font-display">
+                    {item.subject} · {item.mode} Mode
+                  </div>
+                  <div className="text-[11px] font-semibold text-purple-300">
+                    {item.dateLabel} · {formatDurationClock(item.durationSeconds)} · {item.totalBlinks} blinks
+                  </div>
+                </div>
+                <div className="text-base font-extrabold text-[#A855F7] font-display tabular-nums">
+                  {item.avgFocus}%
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
